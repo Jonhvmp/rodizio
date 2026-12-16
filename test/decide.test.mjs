@@ -46,7 +46,7 @@ test('with a 3% margin it waits until 97%', () => {
   assert.equal(decide(state('a', [acc('a', 97), ...others]), cfg({ remainingPct: 3 }), NOW).kind, 'switch');
 });
 
-test('skips accounts that are full, paused or need a login; unmeasured counts as free', () => {
+test('skips accounts that are full, paused or need a login; skips unmeasured accounts', () => {
   const s = state('a', [
     acc('a', 96, { mult: 20 }),
     acc('b', 99, { mult: 5, addedAt: 1 }),
@@ -54,8 +54,8 @@ test('skips accounts that are full, paused or need a login; unmeasured counts as
     acc('d', 5, { mult: 5, addedAt: 3, needsLogin: true }),
     acc('e', undefined, { mult: 5, addedAt: 4 }),
   ]);
-  assert.equal(nextCandidate(s, cfg(), NOW), 'e');
-  assert.equal(decide(s, cfg(), NOW).to, 'e');
+  assert.equal(nextCandidate(s, cfg(), NOW), null);
+  assert.equal(decide(s, cfg(), NOW).kind, 'exhausted');
 });
 
 test('an account whose week reset is free again', () => {

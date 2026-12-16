@@ -81,10 +81,18 @@ async function rotation(config) {
   return { env, a, b, c };
 }
 
+// Automatic handover requires evidence that the target has capacity.
+function availableB(env, b) {
+  const usage = { weekly: { pct: 12, resetsAt: T0 + 86400 }, fiveHour: { pct: 5, resetsAt: T0 + 18000 } };
+  env.api.usageByUuid.set(B.uuid, usage);
+  env.core.state.accounts[b.id].usage = { ...usage, at: env.clock.t, source: 'api' };
+}
+
 const rl = (w, wReset, f, fReset) => ({ seven_day: { used_percentage: w, resets_at: wReset }, five_hour: { used_percentage: f, resets_at: fReset } });
 
 test('the 5-hour window of the 20x fills up: a 5x covers until it resets, then the baton comes back', async () => {
   const { env, a, b } = await rotation({ useApi: false });
+  availableB(env, b);
   fs.mkdirSync(env.p.samples, { recursive: true });
   const wReset = T0 + 4 * 24 * HOUR;
   const fReset = T0 + 3 * HOUR;
@@ -104,6 +112,7 @@ test('the 5-hour window of the 20x fills up: a 5x covers until it resets, then t
 
 test('a refused login of the account in use passes the baton on, but only when the endpoint is proven to work', async () => {
   const { env, a, b } = await rotation();
+  availableB(env, b);
   // nothing answered lately: a 401 could be the endpoint itself
   env.core.apiOkAt = {};
   env.api.failUsage.set(A.uuid, { status: 401 });
@@ -256,6 +265,7 @@ test('a moment when the endpoint refuses everyone flags nobody, and readings res
 
 test('a refused login switched away from is not put back by the return to the preferred account', async () => {
   const { env, a, b } = await rotation({ pollParked: false });
+  availableB(env, b);
   env.api.failUsage.set(A.uuid, { status: 401 });
   await env.core.refresh();
   env.clock.t += 130;
