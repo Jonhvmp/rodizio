@@ -1,0 +1,7 @@
+name: rodizio-telegram
+version: 1.0.0
+description: Consulta o Rodízio e confirma rascunhos na conversa privada do dono no Telegram.
+author: Autores do Rodízio
+license: MIT
+provides_hooks:
+  - pre_gateway_dispatch
