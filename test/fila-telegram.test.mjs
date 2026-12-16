@@ -1,10 +1,13 @@
-import test from 'node:test';
+import nodeTest from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { telegramBridge, telegramConfig, prepareTelegram } from '../src/fila/telegram.mjs';
-import { start } from '../src/fila/server.mjs';
+// server.mjs needs node:sqlite, which only exists without a flag from Node 22.13 on: older versions skip this file.
+const sqlite = await import('node:sqlite').then(() => true, () => false);
+const test = sqlite ? nodeTest : nodeTest.skip;
+const { start } = sqlite ? await import('../src/fila/server.mjs') : {};
 
 const cfg = { owner: '12345', token: 'f'.repeat(64) };
 function draft() {

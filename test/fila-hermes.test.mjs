@@ -1,13 +1,15 @@
-import test from 'node:test';
+import nodeTest from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import https from 'node:https';
 import net from 'node:net';
-import { DatabaseSync } from 'node:sqlite';
-import { Ledger } from '../src/fila/ergo.mjs';
-import { prepareHermes, probeHermes, removeHermes, serveHermes, hermesSetting } from '../src/fila/hermes.mjs';
+// node:sqlite only exists without a flag from Node 22.13 on: older versions skip this file.
+const { DatabaseSync } = await import('node:sqlite').catch(() => ({}));
+const test = DatabaseSync ? nodeTest : nodeTest.skip;
+const { Ledger } = DatabaseSync ? await import('../src/fila/ergo.mjs') : {};
+const { prepareHermes, probeHermes, removeHermes, serveHermes, hermesSetting } = DatabaseSync ? await import('../src/fila/hermes.mjs') : {};
 
 function dirs(t) {
   const base = fs.mkdtempSync(join(tmpdir(), 'rodizio-hermes-'));

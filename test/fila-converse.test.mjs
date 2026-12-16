@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test as nodeTest } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -6,8 +6,11 @@ import { crc32 } from 'node:zlib';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BudgetError, Ledger } from '../src/fila/ergo-ledger.mjs';
-import { handleConverse } from '../src/fila/converse.mjs';
+// node:sqlite only exists without a flag from Node 22.13 on: older versions skip this file.
+const sqlite = await import('node:sqlite').then(() => true, () => false);
+const test = sqlite ? nodeTest : nodeTest.skip;
+const { BudgetError, Ledger } = sqlite ? await import('../src/fila/ergo-ledger.mjs') : {};
+const { handleConverse } = sqlite ? await import('../src/fila/converse.mjs') : {};
 
 const route = '/model/global.amazon.ergo-1.0/converse';
 const prompt = { messages: [{ role: 'user', content: [{ text: 'Teste' }] }] };

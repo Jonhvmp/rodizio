@@ -1,4 +1,4 @@
-import test from 'node:test';
+import nodeTest from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,9 +7,12 @@ import net from 'node:net';
 import { tmpdir, homedir } from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { start } from '../src/fila/server.mjs';
-import { Ledger } from '../src/fila/ergo.mjs';
-import { prepareHermes, serveHermes } from '../src/fila/hermes.mjs';
+// node:sqlite only exists without a flag from Node 22.13 on: older versions skip this file.
+const sqlite = await import('node:sqlite').then(() => true, () => false);
+const test = sqlite ? nodeTest : nodeTest.skip;
+const { start } = sqlite ? await import('../src/fila/server.mjs') : {};
+const { Ledger } = sqlite ? await import('../src/fila/ergo.mjs') : {};
+const { prepareHermes, serveHermes } = sqlite ? await import('../src/fila/hermes.mjs') : {};
 
 test('Hermes real resolve /rodizio, usa AWS simulada e envia lote pelo terminal sem executar', {
   skip: process.env.RODIZIO_HERMES_E2E !== '1', timeout: 60000
