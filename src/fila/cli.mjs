@@ -7,6 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { login, loginCodex } from './meters.mjs';
 import { prepareTelegram, telegramConfig } from './telegram.mjs';
 import { configureAutonomy } from './autonomy.mjs';
+import { machineLimits, machineRanges, setMachineLimit } from './resources.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const home = path.join(os.homedir(), '.rodizio-fila');
@@ -159,11 +160,20 @@ function openPanel(lote) {
 
 function money(n) { return 'US$ ' + n.toFixed(2).replace('.', ','); }
 
+function machineCommand(key, value) {
+  const { label, unit } = machineRanges[key];
+  if (value !== undefined) setMachineLimit(home, key, value);
+  console.log(label + ': ' + machineLimits(home)[key] + unit + '.' +
+    (value !== undefined ? ' Vale na próxima leitura da fila.' : '') +
+    (key === 'temperatura' ? ' A proteção dos 95 °C não muda.' : ''));
+}
+
 export async function main(args) {
   const [version, minor] = process.versions.node.split('.').map(Number);
   if (version < 22 || (version === 22 && minor < 13)) throw new Error('Use Node 22.13 ou superior.');
   const [cmd = 'status', sub, value] = args;
   if (cmd === 'instalar') return install();
+  if (cmd === 'fila' && Object.hasOwn(machineRanges, sub ?? '')) return machineCommand(sub, value);
   if (cmd === 'hermes' || cmd === 'telegram') {
     const { hermesSetting, prepareHermes, removeHermes, probeHermes } = await import('./hermes.mjs');
     if (!sub || sub === 'status') {
@@ -231,7 +241,7 @@ export async function main(args) {
     console.log('rodizio revisar ID --motivo "texto" [--json] · refaz só a revisão final parada · rodizio retomar ID [--json] · retoma o lote pausado pela queda da unidade');
     console.log('rodizio recursos [--json]\nrodizio paralelismo status | serial | automatico [--segunda codex:APELIDO] | classificar arquivo.json|-');
     console.log((await import('./gcp-cli.mjs')).GCP_HELP);
-    console.log('rodizio status | painel | contas [adicionar APELIDO | adicionar-gpt APELIDO] | atualizar | fila [pausar|continuar] | lote arquivo.json|- | correcao ID arquivo.json|- | tarefa detalhes ID | gastos [--mes] | hermes [status|instalar|remover] | telegram [status|ativar|desativar] | doctor | instalar | desinstalar\nrodizio autonomia [status | ativar PROJETO... [--lote ID] | desativar]\nAcrescente --json às consultas. Use --manual em lote ou correcao para exigir conferência no painel.');
+    console.log('rodizio status | painel | contas [adicionar APELIDO | adicionar-gpt APELIDO] | atualizar | fila [pausar|continuar|memoria [4-16]|temperatura [70-92]|disco [5-50]] | lote arquivo.json|- | correcao ID arquivo.json|- | tarefa detalhes ID | gastos [--mes] | hermes [status|instalar|remover] | telegram [status|ativar|desativar] | doctor | instalar | desinstalar\nrodizio autonomia [status | ativar PROJETO... [--lote ID] | desativar]\nAcrescente --json às consultas. Use --manual em lote ou correcao para exigir conferência no painel.');
     return;
   }
   if (cmd === 'contas' && ['adicionar-gcp', 'remover-gcp'].includes(sub)) {

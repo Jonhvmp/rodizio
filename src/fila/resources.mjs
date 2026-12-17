@@ -11,8 +11,10 @@ export const limits = {
   light: { gib:3, swapMiB:512, cpu:200, tasks:256 },
   heavy: { gib:9, swapMiB:1024, cpu:600, tasks:512 },
 };
-const hostReserve = 6;
-const parallelMinimum = hostReserve + 2 * limits.light.gib;
+// Every memory rule follows the per-machine entry floor. The 10 GiB default keeps the original
+// 6 GiB host reserve, 8 GiB of free swap, 12 GiB for a second step and the 4 GiB protection.
+const memoryRules = floor => ({ floor, swap:floor-2, critical:0.4*floor, reserve:floor-4,
+  parallel:floor-4+2*limits.light.gib });
 const read = file => fs.readFileSync(file,'utf8').trim();
 const required = text => {
   const n = Number(text);
@@ -65,14 +67,58 @@ export function unitMetrics(dir, previous, now) {
   } catch { return undefined; }
 }
 
-function pressure(m) {
-  if (m.available < 10) return 'Menos de 10 GiB disponíveis.';
-  if (m.swapFree < 8) return 'Menos de 8 GiB de swap livre.';
+function pressure(m, limits = machineDefaults) {
+  const memory = memoryRules(limits.memoria);
+  if (m.available < memory.floor) return 'Menos de ' + memory.floor + ' GiB disponíveis.';
+  if (m.swapFree < memory.swap) return 'Menos de ' + memory.swap + ' GiB de swap livre.';
   if (m.diskFree < 20) return 'Menos de 20 GiB livres no disco.';
-  if (m.temperature > 85) return 'Temperatura da CPU acima de 85 °C.';
+  if (m.temperature > limits.temperatura) return 'Temperatura da CPU acima de ' + limits.temperatura + ' °C.';
   if (m.memoryPressure > 5) return 'Pressão de memória acima de 5%.';
-  if (m.ioPressure > 10) return 'Pressão de disco acima de 10%.';
+  if (m.ioPressure > limits.disco) return 'Pressão de disco acima de ' + limits.disco + '%.';
   return '';
+}
+
+// Per-machine entry limits in maquina.json. The 95 °C protection stays fixed.
+export const machineRanges = {
+  memoria: { fallback:10, min:4, max:16, unit:' GiB', label:'Memória livre para começar uma etapa' },
+  temperatura: { fallback:85, min:70, max:92, unit:' °C', label:'Temperatura' },
+  disco: { fallback:10, min:5, max:50, unit:'%', label:'Pressão de disco' },
+};
+const machineDefaults = Object.fromEntries(Object.entries(machineRanges).map(([key, range]) => [key, range.fallback]));
+const machineHint = 'Confira o maquina.json: use rodizio fila memoria (4 a 16), rodizio fila temperatura (70 a 92) e rodizio fila disco (5 a 50).';
+const machineFile = home => path.join(home, 'maquina.json');
+
+function savedMachine(home) {
+  let saved;
+  try { saved = JSON.parse(fs.readFileSync(machineFile(home), 'utf8')); }
+  catch (error) {
+    if (error.code === 'ENOENT') return {};
+    throw new Error(machineHint);
+  }
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw new Error(machineHint);
+  return saved;
+}
+
+export function machineLimits(home) {
+  const saved = savedMachine(home), limits = {};
+  for (const [key, range] of Object.entries(machineRanges)) {
+    const value = saved[key] ?? range.fallback;
+    if (!Number.isInteger(value) || value < range.min || value > range.max) throw new Error(machineHint);
+    limits[key] = value;
+  }
+  return limits;
+}
+
+export function setMachineLimit(home, key, text) {
+  const range = machineRanges[key];
+  if (!/^\d+$/.test(text ?? '') || Number(text) < range.min || Number(text) > range.max)
+    throw new Error('Use um número inteiro de ' + range.min + ' a ' + range.max + '.');
+  let saved;
+  try { saved = savedMachine(home); } catch { saved = {}; }
+  fs.mkdirSync(home, { recursive:true, mode:0o700 });
+  const temp = machineFile(home) + '.' + process.pid + '.tmp';
+  fs.writeFileSync(temp, JSON.stringify({ ...saved, [key]:Number(text) }) + '\n', { mode:0o600 });
+  fs.renameSync(temp, machineFile(home));
 }
 
 export class Governor {
@@ -111,30 +157,35 @@ export class Governor {
     const prev=this.metrics;
     const delta=prev ? m.busy+m.idle-prev.busy-prev.idle : 0;
     this.metrics={ ...m,cpu:delta>0 ? 100*(m.busy-prev.busy)/delta : null };
-    const warning=pressure(m);
-    if (warning || m.available < parallelMinimum) this.stableSince=undefined;
+    let limits=machineDefaults, hint='';
+    try { limits=machineLimits(this.home); }
+    catch (error) { hint=error.message; }
+    this.machine=limits;
+    const top=limits.temperatura, memory=memoryRules(limits.memoria);
+    const warning=hint || pressure(m,limits);
+    if (warning || m.available < memory.parallel) this.stableSince=undefined;
     else this.stableSince ??= now;
     if (warning) {
       // Only an isolated thermal sample may qualify. Never shorten an existing
       // hold for pressure, invalid samples, repeated heat or a critical event.
-      const brief = m.temperature>85 && m.temperature<90 && prev?.temperature<=85 &&
-        !pressure({...m,temperature:0});
+      const brief = m.temperature>top && m.temperature<Math.min(top+5,95) && prev?.temperature<=top &&
+        !pressure({...m,temperature:0},limits);
       if (!brief) this.strictRecovery=true;
       this.recovering=true;
       this.recoveringSince=this.coolSince=undefined;
     } else if (this.recovering) {
       this.recoveringSince ??= now;
-      if (m.temperature<=80) this.coolSince ??= now;
+      if (m.temperature<=top-5) this.coolSince ??= now;
       else this.coolSince=undefined;
       if (now-this.recoveringSince >= 120000) {
         this.recovering=this.strictRecovery=false;
       } else if (!this.strictRecovery && this.coolSince!=null && now-this.coolSince>=30000 &&
-                 m.temperature<=75 && m.available>=parallelMinimum) {
+                 m.temperature<=top-10 && m.available>=memory.parallel) {
         this.limited=true;
       }
     }
     this.reason=warning || (this.recovering && !this.limited ? 'Aguardando 120 s de recuperação.' : '');
-    const critical=m.available < 4 || m.temperature >= 95 || m.memoryPressure > 15;
+    const critical=m.available < memory.critical || m.temperature >= 95 || m.memoryPressure > 15;
     if (!critical) this.criticalSince=undefined;
     else this.criticalSince ??= now;
     if (!this.recovering) this.tripped=false;
@@ -151,7 +202,8 @@ export class Governor {
     if (this.limited && (load !== 'light' || active.length))
       return 'Recuperação térmica. Aguarde 120 s para uma segunda etapa ou carga pesada.';
     const reserved=active.reduce((sum,j)=>sum+Math.max(0,limits[j.load].gib-(j.metrics?.memory ?? 0)),0);
-    const need=Math.max(active.length ? parallelMinimum : 0, hostReserve+reserved+limits[load].gib);
+    const memory=memoryRules((this.machine ?? machineDefaults).memoria);
+    const need=Math.max(active.length ? memory.parallel : 0, memory.reserve+reserved+limits[load].gib);
     if (this.metrics.available < need) return 'Aguardando '+Math.ceil(need)+' GiB disponíveis com as reservas.';
     if (active.length && (this.stableSince == null || this.clock()-this.stableSince < 60000))
       return 'Aguardando 60 s de estabilidade para a segunda etapa.';
