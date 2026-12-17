@@ -18,10 +18,12 @@ export function openUnit(load, signal, {lock=suiteLock(),parent='rodizio-fila.se
   const properties=['MemoryMax='+cap.gib+'G','MemorySwapMax='+cap.swapMiB+'M','CPUQuota='+(exclusive ? validationCpu : cap.cpu)+'%',
     'TasksMax='+cap.tasks,'CPUWeight=20','IOWeight=20','Nice=10','OOMPolicy=kill','KillMode=control-group','UMask=0077',
     'TimeoutStopSec=5s','RuntimeMaxSec=100min',...(parent ? ['BindsTo='+parent,'After='+parent] : [])];
+  // Heavy steps and test validations hold the heavy lock alone. Light steps share the machine without it,
+  // so another session's test gate never waits for them.
+  const locked=exclusive || load==='heavy' ? ['/usr/bin/flock',...(exclusive ? ['-w','1800'] : ['-n']),'-E','75','-o','-x',lock] : [];
   const proc=spawn('/usr/bin/systemd-run',['--user','--unit='+name,'--service-type=exec','--quiet','--wait',
     '--pipe','--collect','--expand-environment=no','--slice=app-rodizio.slice',...properties.map(p=>'--property='+p),
-    '--','/usr/bin/flock',...(exclusive ? ['-w','1800'] : ['-n']),'-E','75','-o',exclusive || load==='heavy'?'-x':'-s',lock,
-    process.execPath,script,name,load,lock,exclusive?'exclusive':'normal'],{stdio:['pipe','pipe','pipe']});
+    '--',...locked,process.execPath,script,name,load,lock,exclusive?'exclusive':'normal'],{stdio:['pipe','pipe','pipe']});
   let pending, exited, error, closing=false, retryStop;
   const host={name};
   const stop=()=>{

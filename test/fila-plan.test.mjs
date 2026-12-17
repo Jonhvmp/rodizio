@@ -646,6 +646,52 @@ integration('pressão persistente interrompe somente a mais nova e preserva as d
   assert.equal(fs.readFileSync(path.join(last.dir,'parcial.txt'),'utf8'),'preservar');
 });
 
+function protectedRun(t, mode) {
+  const fixture=parallelFixture(t);
+  const {q,approve}=fixture;
+  if (mode) q.action({action:'parallel',mode},true);
+  const clock={now:0};
+  const m={available:17,swapFree:12,diskFree:30,temperature:65,memoryPressure:0,ioPressure:0,busy:1,idle:1};
+  q.governor=new Governor(q.home,{sample:()=>m,clock:()=>clock.now});
+  approve({steps:[light]});
+  for (;clock.now<=60000;clock.now+=5000) q.sample();
+  const run=q.tick();
+  const samples=n=>{ for (let i=0;i<n;i++) { clock.now+=5000; q.sample(); } };
+  return {...fixture,m,run,samples};
+}
+
+integration('depois da recuperação a fila volta sozinha ao modo automático escolhido',async t=>{
+  const {q,calls,m,run,samples}=protectedRun(t);
+  await tickEvent();
+  assert.equal(calls.length,1);
+  assert.equal(q.limit,2);
+  m.temperature=96;
+  samples(3);
+  await tickEvent();
+  await run;
+  assert.equal(q.limit,1);
+  m.temperature=61;
+  samples(10);
+  assert.equal(q.limit,1);
+  samples(20);
+  assert.equal(q.limit,2);
+  assert.ok(q.data.events.some(e=>/automático de volta/.test(e.message)));
+});
+
+integration('o modo serial escolhido pelo dono continua serial depois da recuperação',async t=>{
+  const {q,calls,m,run,samples}=protectedRun(t,'serial');
+  await tickEvent();
+  assert.equal(calls.length,1);
+  m.temperature=96;
+  samples(3);
+  await tickEvent();
+  await run;
+  m.temperature=61;
+  samples(30);
+  assert.equal(q.limit,1);
+  assert.ok(!q.data.events.some(e=>/automático de volta/.test(e.message)));
+});
+
 integration('uma interrupção por pressão permite uma retomada automática da mesma árvore após recuperação',async t=>{
   const {q,approve,calls}=parallelFixture(t);
   let now=0;

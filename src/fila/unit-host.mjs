@@ -3,12 +3,10 @@ import fs from 'node:fs';
 import { createInterface } from 'node:readline';
 import { checkout, inspect, verifyTree } from './workspace.mjs';
 import { execute } from './workers.mjs';
-import { limits, heavyRequested, validationCpu } from './resources.mjs';
+import { limits, validationCpu } from './resources.mjs';
 
 const reply = data => process.stdout.write(JSON.stringify(data)+'\n');
-const [unit,load,lock,reservation]=process.argv.slice(2);
-// A writer may have joined the wait queue since the scheduler's last sample.
-if (load === 'light' && reservation !== 'exclusive' && heavyRequested(lock)) process.exit(75);
+const [unit,load,,reservation]=process.argv.slice(2);
 const dir='/sys/fs/cgroup'+fs.readFileSync('/proc/self/cgroup','utf8').trim().split('::')[1];
 const cap=limits[load];
 const value=name=>fs.readFileSync(dir+'/'+name,'utf8').trim();

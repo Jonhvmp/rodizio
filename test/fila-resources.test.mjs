@@ -5,7 +5,6 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { Governor, heavyRequested, unitMetrics } from '../src/fila/resources.mjs';
 import { openUnit } from '../src/fila/unit.mjs';
 
@@ -35,8 +34,8 @@ test('segunda vaga exige 60 s consecutivos, reserva e telemetria válida',()=>{
   assert.equal(second(),'');
   metrics.heavyWaiting=true;
   read();
-  assert.match(second(),/prioridade/);
-  assert.match(governor.admission('light',[]),/prioridade/);
+  assert.match(second(),/prioridade.*16 GiB/);
+  assert.equal(governor.admission('light',[]),'');
   metrics.heavyWaiting=false;
   metrics.available=11.99;
   read();
@@ -104,7 +103,8 @@ test('um pico térmico isolado permite só uma leve após resfriamento medido',(
   assert.match(governor.admission('heavy',[]),/120 s/);
   metrics.heavyWaiting=true;
   read();
-  assert.match(governor.admission('light',[]),/prioridade/);
+  assert.equal(governor.admission('light',[]),'');
+  assert.match(governor.admission('heavy',[]),/prioridade/);
   metrics.heavyWaiting=false;
   for(let i=0;i<16;i++) read();
   assert.match(second(),/120 s/);
@@ -304,8 +304,57 @@ test('rodizio fila temperatura e disco mostram o limite, gravam um novo e recusa
   assert.deepEqual(saved(),{temperatura:90,disco:25});
 });
 
+test('com a trava pesada pedida, a etapa leve entra com a memória de entrada mais 3 GiB e a pesada espera',()=>{
+  const {governor,metrics,read}=machine();
+  metrics.heavyWaiting=true;
+  read(0);
+  assert.equal(governor.admission('light',[]),'');
+  assert.match(governor.admission('heavy',[]),/prioridade/);
+  metrics.available=12.9;
+  read();
+  assert.match(governor.admission('light',[]),/prioridade.*13 GiB/);
+  const low=machine(withLimit({memoria:5}));
+  low.metrics.heavyWaiting=true;
+  low.metrics.available=8;
+  low.read(0);
+  assert.equal(low.governor.admission('light',[]),'');
+  low.metrics.available=7.9;
+  low.read();
+  assert.match(low.governor.admission('light',[]),/prioridade.*8 GiB/);
+});
+
+// Opt in on Fedora. A writer outside the queue, as another session's test gate, with a disposable lock.
+test('a etapa leve não pega a trava pesada: entra com o escritor de fora e não o segura',
+  {skip:process.env.RODIZIO_SYSTEMD_TEST!=='1',timeout:30000},async t=>{
+    const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'rodizio-leve-'));
+    const lock=path.join(tmp,'test.lock');
+    const units=[];
+    let writer;
+    t.after(async()=>{
+      writer?.stdin.end();
+      await Promise.allSettled(units.map(({host,ctrl})=>{ ctrl.abort(); return host.close(); }));
+      fs.rmSync(tmp,{recursive:true,force:true});
+    });
+    const open=(load='light')=>{
+      const ctrl=new AbortController();
+      const host=openUnit(load,ctrl.signal,{lock,parent:null});
+      units.push({host,ctrl});
+      return host;
+    };
+    const a=open();
+    await a.ready;
+    writer=spawn('/usr/bin/flock',['-x','-n',lock,'/bin/sh','-c','echo pronto; read line']);
+    const answer=await new Promise(resolve=>{
+      writer.stdout.once('data',data=>resolve(String(data).trim()));
+      writer.once('exit',code=>resolve('saiu com '+code));
+    });
+    assert.equal(answer,'pronto');
+    await assert.doesNotReject(open().ready);
+    await assert.rejects(open('heavy').ready,{locked:true});
+  });
+
 // Opt in explicitly on Fedora. Use a disposable lock and no model, network or real accounts.
-test('Fedora aplica limites nas duas unidades, respeita o escritor e recolhe a árvore cancelada',
+test('Fedora aplica limites nas duas unidades, a pesada espera o escritor e a árvore cancelada é recolhida',
   {skip:process.env.RODIZIO_SYSTEMD_TEST!=='1',timeout:30000},async t=>{
     const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'rodizio-units-'));
     const lock=path.join(tmp,'test.lock');
@@ -328,32 +377,24 @@ test('Fedora aplica limites nas duas unidades, respeita o escritor e recolhe a �
     assert.equal(Number(fs.readFileSync(path.join(a.dir,'memory.max'),'utf8')),3*1024**3);
     assert.ok(unitMetrics(a.dir,null,0).tasks>0);
     assert.equal(heavyRequested(lock),false);
-    const exclusive=open('heavy');
-    await assert.rejects(exclusive.ready,{locked:true});
-    await exclusive.close();
     const box={env:{PATH:'/usr/bin:/bin'},args:['--ro-bind','/usr','/usr','--symlink','usr/bin','/bin',
       '--symlink','usr/lib64','/lib64','--symlink','usr/lib','/lib','--dev','/dev','--proc','/proc']};
     const launch=(host,command)=>host.request('launch',{box,command,input:''});
     assert.equal((await launch(a,['/usr/bin/echo','ok'])).stdout,'ok\n');
     const sleeper=assert.rejects(launch(b,['/usr/bin/sleep','25']));
+    // The light units hold no lock, so the writer gets it while both run.
     writer=spawn('/usr/bin/flock',['-x','-o',lock,'/bin/sh','-c','echo ready; read line']);
-    const acquired=once(writer.stdout,'data');
     const stopped=once(writer,'close');
-    for (let i=0;i<100 && !heavyRequested(lock);i++) await sleep(20);
+    await once(writer.stdout,'data');
     assert.equal(heavyRequested(lock),true);
-    const lateReader=open();
-    await assert.rejects(lateReader.ready,{locked:true});
-    await lateReader.close();
+    const exclusive=open('heavy');
+    await assert.rejects(exclusive.ready,{locked:true});
+    await exclusive.close();
     units[1].ctrl.abort();
     await Promise.all([sleeper,b.close()]);
     assert.equal(fs.existsSync(b.dir),false);
     assert.equal((await launch(a,['/usr/bin/echo','continua'])).code,0);
     await a.close();
-    await acquired;
-    assert.equal(heavyRequested(lock),true);
-    const blocked=open();
-    await assert.rejects(blocked.ready,{locked:true});
-    await blocked.close();
     writer.stdin.end('\n');
     await stopped;
     assert.equal(heavyRequested(lock),false);

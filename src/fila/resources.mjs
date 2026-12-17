@@ -198,11 +198,16 @@ export class Governor {
   admission(load, active) {
     if (!this.metrics || this.clock()-this.time > 2*SAMPLE_MS) return 'Aguardando telemetria atual do Fedora.';
     if (this.reason) return this.reason;
-    if (this.metrics.heavyWaiting) return 'Uma carga pesada tem prioridade na máquina.';
+    const memory=memoryRules((this.machine ?? machineDefaults).memoria);
+    const reserved=active.reduce((sum,j)=>sum+Math.max(0,limits[j.load].gib-(j.metrics?.memory ?? 0)),0);
+    // Light steps no longer take the heavy lock. Next to a heavy load they enter only when the floor,
+    // the reserves of the running steps and their own cap fit in the available memory.
+    const spare=memory.floor+reserved+limits.light.gib;
+    if (this.metrics.heavyWaiting && (load !== 'light' || this.metrics.available < spare))
+      return 'Uma carga pesada tem prioridade na máquina.'+
+        (load === 'light' ? ' Etapas leves seguem com '+Math.ceil(spare)+' GiB disponíveis.' : '');
     if (this.limited && (load !== 'light' || active.length))
       return 'Recuperação térmica. Aguarde 120 s para uma segunda etapa ou carga pesada.';
-    const reserved=active.reduce((sum,j)=>sum+Math.max(0,limits[j.load].gib-(j.metrics?.memory ?? 0)),0);
-    const memory=memoryRules((this.machine ?? machineDefaults).memoria);
     const need=Math.max(active.length ? memory.parallel : 0, memory.reserve+reserved+limits[load].gib);
     if (this.metrics.available < need) return 'Aguardando '+Math.ceil(need)+' GiB disponíveis com as reservas.';
     if (active.length && (this.stableSince == null || this.clock()-this.stableSince < 60000))

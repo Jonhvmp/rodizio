@@ -93,6 +93,7 @@ export class Queue {
       if (!['running','validation'].includes(batch.status)) continue;
       const step = batch.steps.find(s => ['running','validation'].includes(s.status));
       if (step) step.status = 'paused';
+      if (this.data.parallel) this.data.serialBy = 'reinicio';
       this.data.parallel = false;
       this.transition(batch, 'paused', 'O serviço reiniciou. Confira a cópia e os relatórios antes de retomar.');
     }
@@ -106,8 +107,15 @@ export class Queue {
   sample() {
     const active = [...this.jobs.values()];
     const reason = this.governor?.update(active);
+    // A protection or a restart only suspends the owner's automatic mode until the machine recovers.
+    if (!reason && this.data.serialBy && this.governor?.metrics && !this.governor.reason) {
+      this.data.parallel = true;
+      delete this.data.serialBy;
+      this.event('Modo automático de volta depois da recuperação da máquina.');
+    }
     if (!reason || !active.length) return;
     const job = active.at(-1);
+    if (this.data.parallel) this.data.serialBy = 'protecao';
     this.data.parallel = false;
     job.safety = reason;
     job.controller.abort();
@@ -387,6 +395,7 @@ references() {
         this.data.pool = bindPool(this.meters.view(), input.secondary);
       }
       this.data.parallel = input.mode === 'automatico';
+      delete this.data.serialBy;
       this.event(this.data.parallel ? 'Modo automático. Até duas etapas leves.' :
         'Modo serial. As etapas em andamento podem terminar.');
       return;
@@ -864,6 +873,8 @@ references() {
           this.transition(batch, 'waiting', err.message);
         } else {
           if (err.isolation || (this.unitFactory && !job.host)) {
+            // A broken isolated unit needs the owner: it never returns to automatic on its own.
+            delete this.data.serialBy;
             this.data.parallel = false;
             this.event('Retorno ao modo serial por falha na unidade isolada.');
           }
