@@ -189,3 +189,55 @@ test('painel local · editar, revisar, corrigir e avaliar do início ao fim',
   assert.match((await cli('lote',job,'--sem-painel')).stdout,/Rascunho/);
   assert.deepEqual(errors,[]);
 });
+
+// When the queue runs the declared checks itself, the attempt keeps a proof with no commit, tree or file count.
+test('painel local · abre o lote cuja tentativa tem testes rodados pelo próprio Rodízio',
+  { skip: !process.env.RODIZIO_PLAYWRIGHT }, async t => {
+  const { chromium } = createRequire(import.meta.url)(process.env.RODIZIO_PLAYWRIGHT);
+  const {start} = await import('../src/fila/server.mjs');
+  const root = mkdtempSync(join(tmpdir(),'rodizio-painel-'));
+  const home = join(root,'.rodizio-fila');
+  mkdirSync(home,{mode:0o700});
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const accounts = [
+    { id:'principal', name:'Principal', provider:'claude', state:'ready', windows:[], history:[], email:'claude@example.com' },
+    { id:'codex', name:'Codex', provider:'codex', state:'ready', windows:[], history:[], email:'codex@example.com',
+      models:Object.values(presets).map(p=>({model:p.model,efforts:[p.effort]})) }
+  ];
+  const service = await start({home, terminal:()=>{}, notify:()=>{}, auto:false, canUseErgo:()=>false,
+    meters:{view:()=>accounts, profileDir:()=>home, refresh:async()=>accounts}, run:async()=>({ok:false}) });
+  t.after(()=>service.close());
+  const exec=promisify(execFile);
+  const env={PATH:process.env.PATH,HOME:root};
+  const project=join(root,'projeto');
+  await exec('git',['init','-q',project],{env});
+  await exec('git',['-C',project,'-c','user.name=Teste','-c','user.email=teste@example.com',
+    '-c','core.hooksPath=/dev/null','commit','--allow-empty','-qm','base'],{env});
+  const job=join(root,'pedido.json');
+  writeFileSync(job,JSON.stringify({title:'Lote com testes do Rodízio',project,ergo:false,
+    steps:[{title:'Editar',mode:'write',category:'routine',prompt:'Corrija o texto.'}]}));
+  await exec(process.execPath,['bin/rodizio-fila','lote',job,'--sem-painel'],{env});
+  const batch=service.queue.data.batches[0];
+  const step=batch.steps[0];
+  step.log=[{agent:'codex',at:Date.now()-60000,endedAt:Date.now(),verdict:'pass',
+    validation:{by:'rodizio',batchId:batch.id,stepId:step.id,attempt:1,snapshot:'a'.repeat(64),
+      tests:['app: npm test passou com 12 testes.'],limitations:['Sem navegador nesta cópia.'],reportSha256:'e'.repeat(64)}}];
+  const browser=await chromium.launch();
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:1280,height:800}});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(3200);
+  const base='http://127.0.0.1:'+service.config.port;
+  await page.route('**/*',route=>route.request().url().startsWith(base+'/')?route.continue():route.abort());
+  await page.goto(base+'/#t='+service.config.token);
+  await page.getByText('Ao vivo',{exact:true}).waitFor();
+  await page.locator('nav button[data-tab="queue"]').click();
+  await page.locator('button.batch[data-batch="'+batch.id+'"]').click();
+  assert.deepEqual(errors,[]);
+  assert.equal(await page.locator('dialog').evaluate(d=>d.open),true);
+  await page.locator('dialog').getByText('Tentativas (1)').click();
+  await page.locator('dialog').getByText('Testes rodados pelo Rodízio · tentativa 1',{exact:true}).waitFor();
+  await page.locator('dialog').getByText('Sem navegador nesta cópia.',{exact:true}).waitFor();
+  assert.equal(await page.locator('dialog').getByText(/Commit ·|arquivos conferidos/).count(),0);
+});

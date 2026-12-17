@@ -1053,13 +1053,16 @@ function authTerms(b) {
   return JSON.stringify([b.status,b.revision,b.correction,b.profile,codexProfile,b.identity,b.codexIdentity,b.ergo,b.title,b.context,b.critical,b.steps,b.project,b.base,accounts,state.ergo.enabled,state.ergo.limit,state.ergo.batchLimit]);
 }
 function externalTests(v,title='Testes externos') {
+  // A proof the queue produced itself (by:'rodizio') has the tests it ran, with no commit, tree or file count.
+  const own=v.by==='rodizio';
+  const tests=v.tests||[];
   return `<div class="step stack">
-    <div class="split"><strong>${title} · tentativa ${v.attempt}</strong><span class="pill">${v.files} arquivos conferidos</span></div>
-    <p>O Rodízio comparou a cópia com o commit <strong>${html(v.commit.slice(0,12))}</strong>. Os resultados foram informados pelo agente.</p>
+    <div class="split"><strong>${own?'Testes rodados pelo Rodízio':title} · tentativa ${v.attempt}</strong>${own?'':`<span class="pill">${v.files} arquivos conferidos</span>`}</div>
+    <p>${own?'O Rodízio rodou as verificações declaradas da etapa nesta cópia.':`O Rodízio comparou a cópia com o commit <strong>${html(v.commit.slice(0,12))}</strong>. Os resultados foram informados pelo agente.`}</p>
     ${proofItems('Limites da validação',v.limitations)}
-    <details><summary>Ver resultados (${v.tests.length}) e identificação</summary>
-      ${proofItems('Testes informados',v.tests)}
-      <p class="wrap muted">Commit · ${html(v.commit)}<br>Árvore · ${html(v.tree)}<br>SHA256 do relatório · ${html(v.reportSha256)}</p>
+    <details><summary>Ver resultados (${tests.length}) e identificação</summary>
+      ${proofItems(own?'Testes rodados':'Testes informados',tests)}
+      <p class="wrap muted">${own?'':`Commit · ${html(v.commit)}<br>Árvore · ${html(v.tree)}<br>`}SHA256 do relatório · ${html(v.reportSha256)}</p>
     </details>
   </div>`;
 }
