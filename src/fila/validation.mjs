@@ -72,6 +72,29 @@ function bunBinary() {
   return fs.realpathSync(found);
 }
 
+// In a pnpm workspace a package's node_modules only holds links into the root store, and the workspace packages
+// it imports resolve their own dependencies from their node_modules. Lists those other folders, as
+// [source in the dependency checkout, path relative to the project root], for the package and its siblings.
+function workspaceModules(deps, cwd) {
+  if (!fs.existsSync(path.join(deps,'pnpm-workspace.yaml'))) return [];
+  const own = path.normalize(path.join(cwd,'node_modules'));
+  const found = [];
+  const add = rel => {
+    const target = path.normalize(path.join(rel,'node_modules'));
+    const dir = path.join(deps,target);
+    if (target !== own && fs.existsSync(path.join(deps,rel,'package.json')) && fs.existsSync(dir) &&
+        fs.realpathSync(dir) === dir && fs.statSync(dir).isDirectory()) found.push([dir,target]);
+  };
+  const folders = rel => fs.readdirSync(path.join(deps,rel),{withFileTypes:true})
+    .filter(e => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules').map(e => path.join(rel,e.name));
+  add('.');
+  for (const first of folders('.')) {
+    add(first);
+    for (const second of folders(first)) add(second);
+  }
+  return found;
+}
+
 // Host paths of the approved dependencies of one check. Every box mounts them read-only.
 export function dependencies(batch, check) {
   const {runner, cwd='.'} = check;
@@ -93,8 +116,10 @@ export function dependencies(batch, check) {
     }
     return {venv,binds};
   }
-  if (runner === 'vitest') return {modules:existing(path.join(deps,cwd,'node_modules'))};
-  if (runner === 'bun') return {modules:existing(path.join(deps,cwd,'node_modules')),bun:bunBinary()};
+  if (runner === 'vitest')
+    return {modules:existing(path.join(deps,cwd,'node_modules')),workspace:workspaceModules(deps,cwd)};
+  if (runner === 'bun')
+    return {modules:existing(path.join(deps,cwd,'node_modules')),workspace:workspaceModules(deps,cwd),bun:bunBinary()};
   return {};
 }
 
@@ -155,11 +180,16 @@ export function testBox(batch, copy, check) {
     args.push(...deps.binds,'--ro-bind',deps.venv,'/opt/venv');
     env.PYTHONPATH=pythonPath.map(p=>path.join('/project',p)).join(':');
   } else if (runner==='vitest' || runner==='bun') {
-    // Create only the mount point in the copy before it becomes read-only.
-    const mount=path.join(root,'node_modules');
-    if (!fs.existsSync(mount)) fs.mkdirSync(mount,{mode:0o700});
-    if (fs.readdirSync(existing(mount)).length) throw new Error('A pasta de dependências já contém arquivos na entrega.');
-    args.push('--ro-bind',deps.modules,path.join(work,'node_modules'));
+    // Create only the mount points in the copy before it becomes read-only. In a pnpm workspace the root store
+    // and the node_modules of the other packages go in too, each at its own path.
+    const mounts=[[deps.modules,path.join(cwd,'node_modules')],...deps.workspace];
+    for (const [source,rel] of mounts) {
+      if (rel!==mounts[0][1] && !fs.existsSync(path.join(copy,path.dirname(rel)))) continue;
+      const mount=path.join(copy,rel);
+      if (!fs.existsSync(mount)) fs.mkdirSync(mount,{mode:0o700});
+      if (fs.readdirSync(existing(mount)).length) throw new Error('A pasta de dependências já contém arquivos na entrega.');
+      args.push('--ro-bind',source,path.join('/project',rel));
+    }
     if (runner==='bun') args.push('--ro-bind',deps.bun,'/opt/bin/bun');
   }
   const command=testCommand(runner,files);

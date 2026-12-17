@@ -535,6 +535,44 @@ integration('o Bun roda como verificação declarada com as dependências do pro
   assert.equal(passedCount('bun',{code:0,stdout:'',stderr:'(pass) caso\n\n 123 pass\n 0 fail\nRan 123 tests across 3 files.\n'}),123);
 });
 
+// Same shape as a real pnpm monorepo: pnpm keeps each package in the root store, apps/be/node_modules only holds
+// links into it, and a workspace package (packages/contracts) resolves its own dependencies from its node_modules.
+integration('o Vitest roda num workspace do pnpm, com o depósito da raiz e as dependências dos outros pacotes', async t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(),'rodizio-pnpm-'));
+  t.after(()=>fs.rmSync(home,{recursive:true,force:true}));
+  const project = path.join(home,'projeto');
+  repo(project);
+  const write = (file,text) => {
+    fs.mkdirSync(path.dirname(path.join(project,file)),{recursive:true});
+    fs.writeFileSync(path.join(project,file),text);
+  };
+  const link = (file,target) => {
+    fs.mkdirSync(path.dirname(path.join(project,file)),{recursive:true});
+    fs.symlinkSync(target,path.join(project,file));
+  };
+  write('pnpm-workspace.yaml',"packages:\n  - 'apps/*'\n  - 'packages/*'\n");
+  write('package.json','{"name":"raiz","private":true}\n');
+  write('apps/be/package.json','{"name":"be","type":"module"}\n');
+  write('apps/be/test/a.test.mjs',"import { z } from '@x/contracts';\nif (z !== 'zod') throw new Error('zod errado');\n");
+  write('packages/contracts/package.json','{"name":"@x/contracts","type":"module","exports":"./src/index.mjs"}\n');
+  write('packages/contracts/src/index.mjs',"export { z } from 'zod';\n");
+  const store = 'node_modules/.pnpm/';
+  write(store+'vitest@1/node_modules/vitest/package.json','{"name":"vitest","type":"module"}\n');
+  write(store+'vitest@1/node_modules/vitest/vitest.mjs',"import path from 'node:path';\nawait import(path.resolve(process.argv.at(-1)));\n"+
+    "console.log(' Test Files  1 passed (1)\\n      Tests  1 passed (1)');\n");
+  write(store+'zod@1/node_modules/zod/package.json','{"name":"zod","type":"module","exports":"./index.mjs"}\n');
+  write(store+'zod@1/node_modules/zod/index.mjs',"export const z = 'zod';\n");
+  link('apps/be/node_modules/vitest','../../../'+store+'vitest@1/node_modules/vitest');
+  link('apps/be/node_modules/@x/contracts','../../../../packages/contracts');
+  link('packages/contracts/node_modules/zod','../../../'+store+'zod@1/node_modules/zod');
+  const copy = path.join(home,'copia');
+  fs.cpSync(project,copy,{recursive:true,verbatimSymlinks:true,filter:f=>!f.includes('node_modules')});
+  const {box,command} = testBox({project},copy,{runner:'vitest',cwd:'apps/be',files:['test/a.test.mjs']});
+  const result = await execute(box,command,'');
+  assert.equal(result.code,0,result.stdout+result.stderr);
+  assert.equal(passedCount('vitest',result),1);
+});
+
 test('a verificação pode pedir os testes que a etapa criou ou alterou, com ou sem arquivos fixos', () => {
   let steps;
   assert.doesNotThrow(()=>{ steps = plan({steps:[{...edit,checks:[{name:'novos',runner:'node',cwd:'.',changed:true},
