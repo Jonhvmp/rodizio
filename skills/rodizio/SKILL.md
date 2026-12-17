@@ -45,6 +45,6 @@ Inclua as regras pertinentes, fontes e exemplos já aprovados em `context` sem c
 
 Em toda etapa `write` do Codex, declare em `checks` os testes dirigidos que provam a mudança, com `services:["postgres"]` quando o teste usa banco, e em `manual` o que só outro ambiente comprova. Sem `checks`, a etapa depende de validação externa e não termina sozinha. O formato está em `FILA.md`, seção Verificações declaradas. Para um lote parado sem verificações, use `rodizio verificacoes LOTE ETAPA arquivo.json`. Não inclua no plano critérios que este computador não pode cumprir: eles vão para `manual`.
 
-Leia o estado antes de anunciar conclusão. Informe pendências, falhas, evidências, caminho do relatório e o que ficou para conferência. Não afirme que algo foi publicado, aplicado no original ou confirmado por um modelo quando o registro só mostra o modelo solicitado.
+Leia o estado antes de anunciar conclusão. Informe pendências, falhas, evidências, caminho do relatório e o que ficou para conferência. Um lote concluído com edição vira o branch local `rodizio/ID` no projeto, e o motivo em `rodizio fila` diz qual branch saiu ou por que não saiu. Para um lote concluído antes dessa entrega existir, rode `rodizio entregar ID`. Push e PR desse branch esperam o sim da pessoa. Não afirme que algo foi publicado, aplicado no original ou confirmado por um modelo quando o registro só mostra o modelo solicitado.
 
 Autores do Rodízio · MIT

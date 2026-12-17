@@ -47,6 +47,45 @@ export function candidate(batch, folder) {
   return { ...checked, ref };
 }
 
+// Lands the accepted copy as a local branch of the project, rooted at the lot's base.
+// It never checks out, merges or pushes: what happens to the branch is the owner's call.
+export function deliver(batch, message) {
+  const branch = 'rodizio/' + batch.id;
+  if (!batch.dir || !fs.existsSync(batch.dir)) throw new Error('A cópia do lote não existe mais.');
+  if (!fs.existsSync(batch.project)) throw new Error('A pasta do projeto não existe mais: ' + batch.project + '.');
+  if (inspect(batch.dir).hash !== batch.snapshot)
+    throw new Error('A cópia mudou depois do aceite. Confira os arquivos antes de entregar.');
+  const folder = fs.mkdtempSync(path.join(path.dirname(batch.dir), 'entrega-'));
+  try {
+    const isolated = { GIT_INDEX_FILE:path.join(folder,'index'), GIT_WORK_TREE:batch.dir };
+    const command = (...args) => gitWithEnv(batch.project, isolated, ...args).toString().trim();
+    command('read-tree', batch.base);
+    command('add', '-A', '--', ':/');
+    const tree = command('write-tree');
+    // What the owner reviews: the paths that differ from the lot's base, not every file in the tree.
+    const changed = command('diff-tree', '-r', '--name-only', batch.base, tree).split('\n').filter(Boolean).length;
+    if (batch.delivery?.commit && batch.delivery.tree === tree) {
+      const { error, ...same } = batch.delivery;
+      return { ...same, changed };
+    }
+    const moved = () => new Error('O branch ' + branch + ' mudou fora do Rodízio. Nada foi sobrescrito.');
+    let current = '';
+    try { current = command('rev-parse', '--verify', '-q', 'refs/heads/' + branch); } catch { /* no branch yet */ }
+    if (current && current !== batch.delivery?.commit) throw moved();
+    const parent = current || batch.base;
+    if (command('rev-parse', parent + '^{tree}') === tree) throw new Error('A cópia não tem alterações sobre a base.');
+    const commit = command('-c','user.name=Rodizio','-c','user.email=rodizio@localhost',
+      'commit-tree', tree, '-p', parent, '-m', message);
+    const { files } = verifyTree(batch, commit);
+    // Compare and swap: a branch created or moved in the meantime is never overwritten.
+    try { command('update-ref', 'refs/heads/' + branch, commit, current); }
+    catch { throw moved(); }
+    return { branch, commit, tree, files, changed, at:Date.now() };
+  } finally {
+    fs.rmSync(folder, { recursive:true, force:true });
+  }
+}
+
 export function projectBase(project) {
   if (!path.isAbsolute(project) || project.includes('\n') || fs.realpathSync(project) !== project)
     throw new Error('Use o caminho absoluto da raiz Git.');

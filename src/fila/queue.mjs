@@ -9,7 +9,7 @@ import { declaredChecks, manualItems, failureKey } from './checkspec.mjs';
 import { execute as launchBox } from './workers.mjs';
 import { dispatch, selectedCodex, plan, presets, performance, allowsErgo, loadOf, gcpModel, usesGcp } from './plan.mjs';
 import { writeJsonAtomic } from '../util.mjs';
-import { projectBase, checkout, inspect, repositoryKey } from './workspace.mjs';
+import { projectBase, checkout, inspect, repositoryKey, deliver } from './workspace.mjs';
 import { bindPool, chooseAccount, checkDependencies, classify, conflict } from './schedule.mjs';
 import { checkCopy, prepareCorrection, previousResult, suggestion } from './correction.mjs';
 import { autonomySummary, eligible, mayRetry, automaticCorrection, historicalProof } from './autonomy.mjs';
@@ -76,6 +76,15 @@ export function route(accounts, batch, step, enabled, exclude) {
     return { reason: 'Falta confirmar a cota ou o login de uma assinatura. Ergo bloqueado.' };
   if (allowsErgo(step) && batch.ergo && enabled && exclude !== 'ergo') return { agent: 'ergo' };
   return { reason: 'As duas assinaturas atingiram a reserva. Aguardando renovação.' };
+}
+
+// The commit message doubles as the pull request description: title, origin and each accepted step.
+function deliveryMessage(batch) {
+  const lines = [batch.title, '', 'Entrega do lote ' + batch.id + ' do Rodízio, sobre ' + batch.base.slice(0, 12) + '.'];
+  for (const step of batch.steps)
+    if (step.status === 'done' && step.result) lines.push('', step.title, String(step.result).slice(0, 1500));
+  lines.push('', 'Cópia e relatórios em ' + path.dirname(batch.dir) + '.');
+  return lines.join('\n');
 }
 
 export class Queue {
@@ -157,6 +166,7 @@ export class Queue {
   }
 
   transition(batch, status, reason = '') {
+    if (status === 'done' && !reason) reason = this.#deliver(batch);
     if (batch.status === status && batch.reason === reason) return;
     delete batch.pausedBy;
     batch.status = status;
@@ -166,6 +176,18 @@ export class Queue {
     this.event(batch.title + ' · ' + (labels[status] ?? status) + (reason ? ' · ' + reason : ''));
     this.onBatch(batch);
     if (['waiting', 'paused', 'done','needs_changes'].includes(status)) this.notify(labels[status], batch.title + ' ' + reason);
+  }
+
+  // A finished lot with edits lands as a local branch of the project. A failure never undoes the conclusion.
+  #deliver(batch) {
+    if (!batch.steps.some(s => s.mode === 'write')) return '';
+    try {
+      batch.delivery = deliver(batch, deliveryMessage(batch));
+      return 'Branch ' + batch.delivery.branch + ' pronto no projeto.';
+    } catch (error) {
+      batch.delivery = { ...batch.delivery, error:error.message.slice(0, 300), at:Date.now() };
+      return 'Entrega sem branch. ' + batch.delivery.error;
+    }
   }
 
 references() {
@@ -423,6 +445,16 @@ references() {
     }
     const batch = this.data.batches.find(b => b.id === id);
     if (!batch) throw new Error('Lote desconhecido.');
+    if (action === 'deliver') {
+      if (!local) throw new Error('Gere o branch pelo comando local: rodizio entregar ID.');
+      if (batch.status !== 'done') throw new Error('O lote ainda não terminou. O branch sai sozinho na conclusão.');
+      if (!batch.steps.some(s => s.mode === 'write')) throw new Error('Lote só de leitura. Não há código para entregar.');
+      batch.reason = this.#deliver(batch);
+      this.event(batch.title + ' · ' + batch.reason);
+      this.save();
+      if (batch.delivery.error) throw new Error(batch.delivery.error);
+      return { delivery:batch.delivery };
+    }
     if (action === 'feedback' && batch.status === 'done' && batch.version === 3) {
       const { firstPass, minutes, omissions, referenceId = '' } = input;
       if (typeof firstPass !== 'boolean' || !Number.isInteger(minutes) || minutes < 0 || minutes > 10080 ||

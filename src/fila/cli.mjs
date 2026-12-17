@@ -132,6 +132,18 @@ async function cancelBatch(args) {
     ' Cópia e relatórios preservados.');
 }
 
+// A lot finished before branch delivery existed gets its branch here. Nothing leaves the machine.
+async function deliverBatch(args) {
+  const [id, option] = args;
+  if (!/^[0-9a-f]{16}$/.test(id ?? '') || args.length > 2 || (option !== undefined && option !== '--json'))
+    throw new Error('Use rodizio entregar ID [--json] com o identificador completo de um lote concluído.');
+  const { delivery } = await api({ action:'deliver', id });
+  if (option === '--json') return console.log(JSON.stringify(delivery));
+  const count = delivery.changed === 1 ? '1 arquivo alterado' : delivery.changed + ' arquivos alterados';
+  console.log('Branch ' + delivery.branch + ' no projeto, commit ' + delivery.commit.slice(0, 12) + ', ' +
+    count + ' sobre a base. Nada foi enviado ao remoto.');
+}
+
 // The two actions the owner lets the agent take without his click: neither one edits the copy.
 async function agentAction(cmd, args) {
   const [id, ...rest] = args;
@@ -238,6 +250,7 @@ export async function main(args) {
     console.log('rodizio autonomia correcoes automaticas | padrao');
     console.log('rodizio verificacoes LOTE ETAPA arquivo.json|- · anexa testes que o Rodízio roda na etapa e retoma o lote parado');
     console.log('rodizio cancelar ID [--json] | rodizio tarefa cancelar ID [--json]');
+    console.log('rodizio entregar ID [--json] · cria o branch local rodizio/ID de um lote concluído, sem checkout nem push');
     console.log('rodizio revisar ID --motivo "texto" [--json] · refaz só a revisão final parada · rodizio retomar ID [--json] · retoma o lote pausado pela queda da unidade');
     console.log('rodizio recursos [--json]\nrodizio paralelismo status | serial | automatico [--segunda codex:APELIDO] | classificar arquivo.json|-');
     console.log((await import('./gcp-cli.mjs')).GCP_HELP);
@@ -316,6 +329,7 @@ export async function main(args) {
     return;
   }
   if (cmd === 'cancelar') return cancelBatch(args.slice(1));
+  if (cmd === 'entregar') return deliverBatch(args.slice(1));
   if (cmd === 'revisar' || cmd === 'retomar') return agentAction(cmd, args.slice(1));
   if (cmd === 'validar') {
     if (!sub || !value || !/^[a-f0-9]{16}$/.test(sub)) throw new Error('Use rodizio validar ID plano.json ou - para stdin.');
