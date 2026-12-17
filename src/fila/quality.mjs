@@ -73,7 +73,7 @@ export function assess(step, result, verification) {
   let data;
   try {
     if (result.message.length > 64000) return fail('Relatório excede 64 mil caracteres.');
-    data = JSON.parse(result.message.trim().replace(/^```(?:json)?\s*|\s*```$/gi,''));
+    data = structured(result.message);
   } catch { return fail('Falta o relatório estruturado. Confira a entrega.'); }
   const keys = ['decisions','tests','files','pending'];
   if (!validText(data?.summary) || !Array.isArray(data.checks) || data.checks.length !== step.criteria.length ||
@@ -93,6 +93,20 @@ export function assess(step, result, verification) {
     data.blocker === 'external' ? 'external' : 'unknown';
   return { summary, decisions, tests, files, pending, checks, pass: !reason, reason,
     ...(reason && { blocker }), ...(verification && { verifiedReport:data.verifiedReport }) };
+}
+
+// The report is the JSON object that ends the message. Text before it is tolerated (the final review of
+// 17/12 wrote a paragraph first); text after it is not.
+function structured(message) {
+  const text = message.trim().replace(/^```(?:json)?\s*|\s*```$/gi,'');
+  try { return JSON.parse(text); } catch {}
+  for (let i = text.indexOf('{', 1); i > 0; i = text.indexOf('{', i + 1)) {
+    try {
+      const data = JSON.parse(text.slice(i));
+      if (data && typeof data === 'object' && !Array.isArray(data)) return data;
+    } catch {}
+  }
+  throw new Error('Sem relatório estruturado.');
 }
 
 export function usage(raw) {

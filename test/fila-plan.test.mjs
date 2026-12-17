@@ -1117,6 +1117,24 @@ test('relato incompleto, teste ausente, critério falso e resposta de outro mode
   assert.equal(assess(r,{...ok({verdict:'approve'}),confirmedModel:OPUS}).pass,true);
 });
 
+test('relatório estruturado no fim da mensagem passa com um texto antes dele', () => {
+  const [s,r] = plan({critical:true,steps:[simple]}).steps;
+  // Forma da revisão final de 17/12: um parágrafo, uma linha em branco e o objeto numa linha só.
+  const preface = 'Revisei a entrega com as provas anexadas e deixo a conferência manual fora do Rodízio.\n\n';
+  const plain = assess(s,{message:preface+report()});
+  assert.equal(plain.reason,'');
+  assert.equal(plain.summary,'Encontrado');
+  assert.equal(assess(s,{message:preface+'```json\n'+report()+'\n```'}).summary,'Encontrado');
+  assert.equal(assess(s,{message:'Exemplo {"summary":"Outro"} no texto.\n\n'+report()}).summary,'Encontrado');
+  assert.equal(assess(r,{message:preface+report({verdict:'approve'}),confirmedModel:OPUS}).pass,true);
+});
+
+test('texto depois do relatório ou objeto no meio do texto continuam sem relatório', () => {
+  const [s] = plan({critical:true,steps:[simple]}).steps;
+  for (const message of [report()+'\n\nFim da revisão.','Exemplo: '+report()+' e o relatório vem depois.'])
+    assert.equal(assess(s,{message}).reason,'Falta o relatório estruturado. Confira a entrega.');
+});
+
 integration('revisão crítica espera a conta escolhida, outro lote avança e a correção refaz o parecer',async t=>{
   const calls=[];
   let revision=0;

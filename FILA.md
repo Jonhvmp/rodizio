@@ -89,7 +89,7 @@ Se a RAM cair abaixo de 40% do limite de memória (4 GiB no padrão), a CPU cheg
 
 O comando antigo com `prefer` continua aceito. Em novos rascunhos, `codex` propõe Sol e `claude` propõe Opus. Para substituir a sugestão antes da aprovação, use `model` e `effort` no JSON ou edite o rascunho. A fila consulta o catálogo da assinatura e aguarda o modelo selecionado. O Codex pessoal conserva suas configurações. As conversas comuns continuam no chat.
 
-O relatório de cada etapa registra decisões, arquivos, verificações executadas, pendências e evidências para cada critério. As etapas seguintes recebem esse contexto e leem a mesma cópia. A fila confere o formato, a cobertura dos critérios e a integridade da cópia. Os testes relatados pelo modelo ainda exigem conferência antes de aplicar a entrega. O painel distingue o modelo pedido do confirmado pelo executor. Sem confirmação do Opus 5.5 ou sem parecer positivo, a revisão crítica não passa.
+O relatório de cada etapa registra decisões, arquivos, verificações executadas, pendências e evidências para cada critério. As etapas seguintes recebem esse contexto e leem a mesma cópia. A fila confere o formato, a cobertura dos critérios e a integridade da cópia. O relatório é o objeto JSON que fecha a resposta do executor: um parágrafo antes dele é aceito, e texto depois dele conta como relatório ausente. Os testes relatados pelo modelo ainda exigem conferência antes de aplicar a entrega. O painel distingue o modelo pedido do confirmado pelo executor. Sem confirmação do Opus 5.5 ou sem parecer positivo, a revisão crítica não passa.
 
 ### Verificações declaradas
 
