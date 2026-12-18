@@ -29,19 +29,19 @@ const working = (t) => {
 
 function seed(p, kc, now) {
   const people = [
-    { id: 'd3m0a1', email: 'voce@exemplo.com', tier: 'default_claude_max_20x', mult: 20, reset: now + D + 20 * H, added: now - 6 * D },
-    { id: 'd3m0b2', email: 'trabalho@exemplo.com', tier: 'default_claude_max_5x', mult: 5, reset: now + 3 * D + 7 * H, added: now - 6 * D + 60 },
-    { id: 'd3m0c3', email: 'reserva@exemplo.com', tier: 'default_claude_max_5x', mult: 5, reset: now + 4 * D + 2 * H, added: now - 6 * D + 120 },
+    { id: 'd3e0a1', email: 'voce@exemplo.com', tier: 'default_claude_max_20x', mult: 20, reset: now + D + 20 * H, added: now - 6 * D },
+    { id: 'd3e0b2', email: 'trabalho@exemplo.com', tier: 'default_claude_max_5x', mult: 5, reset: now + 3 * D + 7 * H, added: now - 6 * D + 60 },
+    { id: 'd3e0c3', email: 'reserva@exemplo.com', tier: 'default_claude_max_5x', mult: 5, reset: now + 4 * D + 2 * H, added: now - 6 * D + 120 },
   ];
   const switchAt = now - 15 * H; // the 20x reached the exchange zone last night
-  const holder = (t) => (t < switchAt ? 'd3m0a1' : 'd3m0b2');
+  const holder = (t) => (t < switchAt ? 'd3e0a1' : 'd3e0b2');
   const st = emptyState();
   const tokens = {};
-  const pct = { d3m0a1: 18, d3m0b2: 12, d3m0c3: 34 };
+  const pct = { d3e0a1: 18, d3e0b2: 12, d3e0c3: 34 };
   // Weekly %/h while holding the baton; the 20x's pace is set so it reaches the exchange zone right at the switch.
   let worked = 0;
   for (let t = now - 4 * D; t < switchAt; t += 600) if (working(t)) worked += 600 / H;
-  const pace = { d3m0a1: (95.4 - pct.d3m0a1) / worked, d3m0b2: 3.1 };
+  const pace = { d3e0a1: (95.4 - pct.d3e0a1) / worked, d3e0b2: 3.1 };
 
   for (const x of people) {
     const dir = path.join(p.accounts, x.id);
@@ -105,18 +105,18 @@ function seed(p, kc, now) {
       weekly: { pct: last[1], resetsAt: x.reset },
       fiveHour: last[4] ? { pct: last[2], resetsAt: last[4] } : { pct: 0, resetsAt: null, unstarted: true },
       at: now - 120,
-      source: x.id === 'd3m0b2' ? 'linha de status' : 'api',
+      source: x.id === 'd3e0b2' ? 'linha de status' : 'api',
     };
   }
 
   st.timeline = [
-    { id: 'd3m0a1', from: now - 4 * D, to: switchAt },
-    { id: 'd3m0b2', from: switchAt, to: null },
+    { id: 'd3e0a1', from: now - 4 * D, to: switchAt },
+    { id: 'd3e0b2', from: switchAt, to: null },
   ];
-  st.active = 'd3m0b2';
+  st.active = 'd3e0b2';
   st.activeSince = switchAt;
   st.lastSwitchAt = switchAt;
-  const main = { ...login('t-d3m0b2', people[1].tier), mcpOAuth: {} };
+  const main = { ...login('t-d3e0b2', people[1].tier), mcpOAuth: {} };
   void kc.write(MAIN_SERVICE, main);
   st.mainHash = tokenHash(main);
   st.mainEmail = people[1].email;
@@ -130,7 +130,7 @@ function seed(p, kc, now) {
     ...people.map((x) => ({ at: x.added, kind: 'conta', text: `${x.email} (Max ${x.mult}x) entrou no rodízio.` })).reverse(),
   ];
   writeJsonAtomic(p.state, st);
-  writeJsonAtomic(path.join(p.home, 'demo-claude.json'), { oauthAccount: { accountUuid: 'uuid-d3m0b2', emailAddress: people[1].email } });
+  writeJsonAtomic(path.join(p.home, 'demo-claude.json'), { oauthAccount: { accountUuid: 'uuid-d3e0b2', emailAddress: people[1].email } });
 
   const usage = {};
   for (const x of people) {

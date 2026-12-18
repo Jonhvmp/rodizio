@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Private CODEX_BIN for delegar.sh inside the queue sandbox.
+set -eu
+flags=(-c features.multi_agent=false -c features.multi_agent_v2=false -c features.plugins=false
+       -c features.apps=false -c 'web_search="disabled"' -c 'approval_policy="never"')
+if [[ -n "${RODIZIO_ERGO_URL:-}" ]]; then
+  flags+=(-c 'shell_environment_policy.exclude=["RODIZIO_ERGO_*"]' -c 'model_provider="rodizio"' -c 'model_providers.rodizio.name="Rodizio"'
+          -c "model_providers.rodizio.base_url=\"$RODIZIO_ERGO_URL\""
+          -c 'model_providers.rodizio.wire_api="responses"'
+          -c 'model_providers.rodizio.env_key="RODIZIO_ERGO_TOKEN"'
+          -c 'model_providers.rodizio.supports_websockets=false'
+          -c 'model_providers.rodizio.request_max_retries=0'
+          -c 'model_providers.rodizio.stream_max_retries=0'
+          -c model_auto_compact_token_limit=900000)
+fi
+# Inside a Rodízio attempt the session is kept so a correction can resume it.
+args=("$@")
+if [[ "${RODIZIO_SESSIONS:-}" == 1 ]]; then
+  args=()
+  for arg in "$@"; do [[ "$arg" == --ephemeral ]] || args+=("$arg"); done
+fi
+exec codex "${flags[@]}" "${args[@]}"

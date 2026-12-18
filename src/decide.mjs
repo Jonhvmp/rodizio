@@ -77,7 +77,7 @@ export function zoneOf(acc, cfg, now) {
 
 /** The account the next switch would go to. */
 export function nextCandidate(state, cfg, now) {
-  return priority(state, cfg).find((id) => id !== state.active && hasRoom(state.accounts[id], cfg, now)) ?? null;
+  return priority(state, cfg).find((id) => id !== state.active && hasRoom(state.accounts[id], cfg, now, 1, true)) ?? null;
 }
 
 /** Why the account in use has to hand over the baton now, or null. A 5-hour zone about to reset says "wait". */

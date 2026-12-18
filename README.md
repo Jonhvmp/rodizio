@@ -1,5 +1,15 @@
 # rodízio
 
+## Fila pessoal para Fedora
+
+Este ramo inclui a [fila local de Claude, Codex e Ergo](FILA.md). Use **`node bin/rodizio-fila instalar`** para instalar essa versão. O comando instalado `rodizio painel` abre a revisão dos lotes e das cotas. A fila preserva os logins oficiais em perfis separados.
+
+Para o [Hermes no Fedora](FILA.md#usar-pelo-hermes), execute `rodizio hermes instalar` após instalar a fila. Em uma nova sessão, peça `/rodizio revise os testes deste projeto usando o Codex`. O orçamento mensal passa a incluir as conversas do Hermes com o Ergo. O [canal privado do Telegram](FILA.md#telegram-opcional) tem ativação separada.
+
+## Rodízio original de contas (v0.6)
+
+As instruções a seguir descrevem o modo legado, acessível por `node bin/rodizio`. Ele pode substituir o login principal do Claude. Evite instalar os dois modos sobre o mesmo comando.
+
 **Várias contas do Claude Code, revezando sozinhas, sem nada sair do seu Mac.**
 
 Quando a conta em uso chega perto do fim da semana ou da janela de 5 horas, a próxima conta da fila assume na hora, e a

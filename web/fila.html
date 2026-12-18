@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>Rodízio · Fila de trabalho</title>
+<style>
+:root {
+  color-scheme: light;
+  --paper:#f6f7f9; --card:#fff; --soft:#f2f4f6; --line:#e2e5ea; --ink:#191d22; --mute:#626b77;
+  --solid:#191d22; --inverse:white; --accent:#cf511a; --orange:#ec6c32; --blue:#3275db;
+  --ok:#10704f; --ok-bg:#e5f6ee; --warn:#9a5206; --warn-bg:#fff1db; --bad:#af302b; --bad-bg:#fff0ef;
+  --focus:#2563d4; --shade:0 2px 3px #16214304;
+}
+:root[data-theme=dark] {
+  color-scheme:dark;
+  --paper:#101214; --card:#191c20; --soft:#24282d; --line:#31363d; --ink:#f2f4f6; --mute:#a6afb9;
+  --solid:#f3f5f7; --inverse:#131619; --accent:#ff9861; --orange:#fe8850; --blue:#70a8ff;
+  --ok:#79deae; --ok-bg:#133a2f; --warn:#ffc17c; --warn-bg:#402d1d; --bad:#ff958c; --bad-bg:#412220;
+  --focus:#86b6ff; --shade:none;
+}
+*{box-sizing:border-box}
+body{margin:0; color:var(--ink); background:var(--paper); font:14px/1.5 Inter,ui-sans-serif,system-ui,sans-serif; font-variant-numeric:tabular-nums}
+h1,h2,h3,p,ol,ul,dl,dd,fieldset,pre{margin:0}
+h1{font-size:clamp(25px,3vw,32px); letter-spacing:-.045em; line-height:1.2}
+h2{font-size:17px; line-height:1.35; letter-spacing:-.025em}
+h3{font-size:15px; letter-spacing:-.015em}
+small,.small{font-size:12px; color:var(--mute)}
+.muted{color:var(--mute); font-size:13px}
+strong{font-weight:650}
+.wrap{overflow-wrap:anywhere; min-width:0}
+.cut{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.num{font-weight:650; letter-spacing:-.02em}
+pre,code{white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.55 ui-monospace,monospace}
+pre{background:var(--soft); padding:12px; border-radius:8px}
+svg{width:17px; height:17px; flex:none; vertical-align:middle; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linejoin:round; stroke-linecap:round}
+[hidden]{display:none!important}
+.row,.split,.controls,button,.pill,.brand,nav,.dotlabel{display:flex; align-items:center; gap:9px; min-width:0}
+.split{justify-content:space-between; gap:14px}
+.controls{flex-wrap:wrap}
+.stack{display:grid; align-content:start; gap:14px; min-width:0}
+.grow{flex:1; min-width:0}
+button,input,select,textarea{color:inherit; font:inherit}
+button{display:inline-flex; justify-content:center; gap:7px; padding:0 14px; min-height:38px; background:var(--card); border:1px solid var(--line); border-radius:9px; cursor:pointer; font-weight:600; font-size:13px; white-space:nowrap}
+button:hover{background:var(--soft)}
+button:active{transform:translateY(1px)}
+button:disabled{cursor:default; opacity:.52; transform:none}
+button.primary{background:var(--solid); color:var(--inverse); border-color:transparent}
+button.primary:hover{opacity:.88}
+button.icon{padding:0; width:36px; min-height:36px; flex:none}
+button.flat{border-color:transparent; background:transparent; color:var(--mute); padding:0 8px}
+button.flat:hover{color:var(--ink); background:var(--soft)}
+button.danger{color:var(--bad)}
+:focus-visible{outline:3px solid var(--focus); outline-offset:2px}
+button:focus-visible{z-index:1}
+button.slim{min-height:32px; padding:0 9px; font-size:12px}
+.pill,.dotlabel{display:inline-flex; justify-content:center; font-size:12px; font-weight:600; gap:6px; white-space:nowrap; color:var(--mute)}
+.pill{border-radius:7px; padding:3px 9px; background:var(--soft)}
+.pill:before,.dotlabel:before{content:""; width:6px; height:6px; border-radius:50%; background:currentColor}
+.ok{background:var(--ok-bg); color:var(--ok)}
+.warn{background:var(--warn-bg); color:var(--warn)}
+.bad{background:var(--bad-bg); color:var(--bad)}
+.live{color:var(--ok)}
+.caution{color:var(--warn)}
+.busy{animation:spin 1.5s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.busy{animation:none}}
+.bound{width:min(1140px,calc(100% - 72px)); margin-inline:auto}
+header{background:var(--card); border-bottom:1px solid var(--line)}
+header .bound{height:68px; gap:30px}
+.brand{font-size:21px; font-weight:750; letter-spacing:-.05em; min-width:max-content}
+.logo{display:grid; place-items:center; width:29px; height:29px; background:var(--solid); border-radius:9px}
+.logo:after{content:""; width:17px; height:5px; border-radius:4px; transform:rotate(-32deg); background:var(--inverse)}
+nav{height:100%; gap:24px}
+nav button{position:relative; height:100%; border:0; padding:0 2px; background:transparent; color:var(--mute); border-radius:0}
+nav button[aria-current],nav button:hover{color:var(--ink); background:transparent}
+nav button[aria-current]:after{content:""; position:absolute; height:3px; inset:auto 0 -1px; border-radius:2px; background:var(--orange)}
+#system{gap:4px; margin-left:auto}
+#connection{margin-right:12px}
+main{padding-block:33px 48px}
+#lead{margin-bottom:24px}
+#subtitle{margin-top:5px}
+.notice{border-radius:10px; padding:12px 15px; margin-bottom:18px; font-size:13px; overflow-wrap:anywhere}
+.card{background:var(--card); border:1px solid var(--line); border-radius:16px; box-shadow:var(--shade); min-width:0}
+.dash{display:grid; grid-template-columns:minmax(0,1.9fr) minmax(315px,1fr); gap:18px; margin-bottom:24px}
+.pad{padding:20px 22px}
+#resources{gap:10px;margin-bottom:22px}
+#resources .split{flex-wrap:wrap}
+.readings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:8px}
+.readings div{background:var(--soft);border-radius:9px;padding:9px 12px}
+.readings dt{font-size:12px;color:var(--mute)}
+.readings dd{font-size:16px;font-weight:650}
+#executions:empty{display:none}
+#executions button{height:auto;text-align:left;white-space:normal;justify-content:space-between;padding:10px 12px;flex-wrap:wrap}
+.card-head{padding:17px 22px 12px}
+.subscriptions{flex-wrap:wrap; gap:10px}
+.account{padding:16px 0; border-top:1px solid var(--line)}
+#accounts{padding-inline:22px}
+.avatar{display:grid; place-items:center; width:35px; height:35px; border-radius:10px; flex:none}
+.avatar svg{width:22px; height:22px; stroke-width:2.2}
+.claude{background:var(--warn-bg); color:var(--accent)}
+.codex{background:color-mix(in srgb,var(--blue) 12%,var(--card)); color:var(--blue)}
+.gcp{background:var(--ok-bg); color:var(--ok)}
+.account .slim{margin-top:10px}
+#gcp{gap:14px; margin-bottom:22px}
+.gcp-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr)); gap:18px}
+.acct-title{gap:12px}
+.acct-name{line-height:1.35; overflow-wrap:anywhere}
+.metrics{display:grid; grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr)); gap:16px 24px; margin-top:12px}
+.metrics .split{font-size:12px; gap:10px}
+.metrics .num{font-size:14px}
+.bar{position:relative; height:7px; border-radius:7px; background:var(--soft); margin-block:6px}
+.bar i{display:block; height:100%; border-radius:inherit; background:var(--color)}
+.bar b{position:absolute; inset:0 0 0 auto; border-radius:0 7px 7px 0; background:repeating-linear-gradient(120deg,transparent 0 3px,var(--line) 3px 5px); border-left:1px solid var(--mute)}
+.reason{margin-top:10px; font-size:12px; color:var(--warn); overflow-wrap:anywhere}
+.caption{padding:13px 22px; display:flex; align-items:flex-start; gap:8px; font-size:12px; color:var(--mute); border-top:1px solid var(--line)}
+.caption svg{margin-top:1px; width:15px; height:15px}
+#aws{display:flex; flex-direction:column; justify-content:center; gap:18px; padding:9px 22px 19px}
+.money-hero{gap:20px; padding:4px 0}
+.money-hero strong{font-size:clamp(21px,2.3vw,29px); letter-spacing:-.045em; line-height:1.3; display:block}
+.ring{display:grid; flex:none; place-items:center; position:relative; width:82px; aspect-ratio:1}
+.ring svg{position:absolute; width:100%; height:100%; stroke-width:7; transform:rotate(-90deg)}
+.ring b{font-size:17px; letter-spacing:-.04em}
+dl{display:grid; gap:8px; font-size:13px}
+dl>div{display:flex; justify-content:space-between; gap:14px}
+dt{color:var(--mute); min-width:0; overflow-wrap:anywhere}
+dd{font-weight:600; text-align:right; overflow-wrap:anywhere}
+#aws dl{border-top:1px solid var(--line); padding-top:14px}
+details{min-width:0}
+summary{cursor:pointer; color:var(--mute); font-size:13px; font-weight:550; overflow-wrap:anywhere}
+details[open]>summary{margin-bottom:10px}
+details p{white-space:pre-wrap; overflow-wrap:anywhere}
+#aws .notice,.stack .notice{margin:0}
+.section-title{margin:0 0 13px}
+.section-title h2{font-size:19px}
+.counter{color:var(--mute); padding:1px 7px; background:var(--line); font-size:12px; font-weight:650; border-radius:6px}
+#batches,#history{padding-inline:22px}
+.batch{width:100%; text-align:left; padding:15px 0; gap:18px; display:grid; grid-template-columns:minmax(145px,1.8fr) minmax(86px,.6fr) minmax(87px,.5fr) minmax(145px,.5fr) 18px; border:0; border-radius:0; white-space:normal; font-size:14px; font-weight:500}
+.batch+.batch,.event+.event{border-top:1px solid var(--line)}
+.batch:hover{background:var(--card)}
+.batch:hover strong,.batch:hover>svg{color:var(--accent)}
+.batch .pill{justify-self:start}
+.batch .bar{display:block; margin-bottom:0; height:5px; --color:var(--ok)}
+.batch>svg{color:var(--mute)}
+.batch>span,.batch .cut{display:block; min-width:0}
+.batch .pill{display:inline-flex}
+.batch .cut{max-width:100%; overflow:hidden}
+.batch .reason{display:block; margin:3px 0 0}
+.empty{display:flex; align-items:center; gap:16px; padding-block:32px}
+.empty>svg{width:50px; height:50px; background:var(--soft); border-radius:15px; color:var(--mute); padding:11px; stroke-width:1.5}
+.empty p{margin-top:3px}
+#activity{margin-top:24px}
+.timeline{margin:0 0 22px; padding:17px 20px}
+.timeline select{width:auto; max-width:100%; font-size:13px}
+.timeline .split{flex-wrap:wrap; gap:6px}
+.timeline svg{width:100%; height:118px; margin:9px 0}
+.timeline .legend{font-size:12px; color:var(--mute)}
+.event{display:grid; grid-template-columns:110px auto; gap:18px; padding:13px 0; font-size:13px; align-items:baseline}
+.event time{font-size:12px; color:var(--mute)}
+footer{margin-top:26px; color:var(--mute); font-size:12px}
+dialog{background:var(--card); border:1px solid var(--line); color:inherit; border-radius:18px; width:min(660px,calc(100% - 26px)); max-height:90dvh; padding:0; box-shadow:0 25px 85px #0003}
+dialog::backdrop{background:#11182472; backdrop-filter:blur(3px)}
+body:has(dialog[open]){overflow:hidden}
+dialog .head{padding:15px 22px; border-bottom:1px solid var(--line)}
+dialog form{margin:0}
+.actions{display:flex; justify-content:flex-end; gap:9px; flex-wrap:wrap}
+.end{position:sticky; bottom:0; border-top:1px solid var(--line); padding:14px 22px; background:var(--card)}
+#feedback{padding:9px; margin-bottom:10px; border-radius:8px; font-size:13px}
+.field{display:grid; gap:6px; font-size:13px; font-weight:600; min-width:0}
+input,select,textarea{width:100%; min-width:0; font-size:14px; font-weight:450; padding:9px 10px; border:1px solid var(--line); background:var(--card); border-radius:8px}
+textarea{resize:vertical; min-height:80px}
+label.check{display:flex; gap:9px; align-items:flex-start; font-size:13px; cursor:pointer}
+input[type=checkbox]{width:17px; height:17px; flex:none; margin:2px 0; accent-color:var(--ink)}
+.double{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+fieldset,.step{border-radius:12px; background:var(--soft); border:0; padding:14px; min-width:0; gap:10px; font-size:13px}
+.step details p{max-height:300px; overflow:auto}
+.step pre{background:var(--card); max-height:280px; overflow:auto}
+.step strong{font-size:14px; overflow-wrap:anywhere}
+.step .split{align-items:flex-start; flex-wrap:wrap; gap:6px}
+.step,.field,.quality-card{overflow-wrap:anywhere}
+.step ul,.step ol{padding-left:20px}
+.step li+li{margin-top:6px}
+.step .proof{display:block;white-space:pre-wrap;color:var(--mute)}
+.step .proof.issue{color:var(--bad)}
+.step.opus{border-left:3px solid var(--orange)}
+.step-note{display:grid;gap:3px}
+.check:has(input:disabled){color:var(--mute);cursor:default}
+.step-options label{align-content:start}
+fieldset textarea[name=criteria]{min-height:58px}
+textarea[name=feedback]{field-sizing:content; width:100%; min-height:105px; max-height:min(45vh,380px)}
+.small-title{font-size:12px;letter-spacing:.02em;color:var(--mute)}
+.numeric{font-size:25px;line-height:1.3;letter-spacing:-.04em}
+.quality-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(295px,100%),1fr));gap:14px}
+.quality-card{display:grid;align-content:start;gap:10px;min-width:0}
+.quality-card dl{padding-top:10px;border-top:1px solid var(--line)}
+.quality-card .pill,.step .pill,.batch .pill{white-space:normal}
+.quality-card .split{flex-wrap:wrap;gap:4px 10px}
+.quality-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.quality-strip>div+div{border-left:1px solid var(--line);padding-left:20px}
+.quality-strip p{margin-top:4px}
+.quality-space{margin-top:10px}
+.quality-card .bar{height:5px;--color:var(--ok);margin:0}
+#quality .section-title{margin-bottom:0}
+.step-meta{margin-top:4px}
+.step-meta svg{width:13px;height:13px}
+.running-text{font-size:12px;color:var(--mute);font-weight:500}
+#toast{position:fixed; bottom:24px; max-width:calc(100% - 30px); left:50%; transform:translateX(-50%); color:var(--inverse); background:var(--solid); padding:10px 17px; border-radius:10px; box-shadow:var(--shade); font-size:13px; overflow-wrap:anywhere}
+@media(max-width:920px){
+  .bound{width:calc(100% - 36px)}
+  .dash{grid-template-columns:minmax(0,1.5fr) minmax(287px,1fr)}
+  .metrics{grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr)); gap:14px}
+  nav{gap:13px}
+  .ring{width:70px}
+  .money-hero{gap:13px}
+  .batch{grid-template-columns:minmax(110px,1fr) 90px 145px 18px; gap:10px}
+  .batch .batch-price{display:none}
+}
+@media(max-width:760px){
+  header .bound{height:auto; flex-wrap:wrap; gap:0; padding-top:11px}
+  nav{order:3; width:100%; gap:clamp(8px,3vw,22px); height:45px; margin-top:4px}
+  #connection{margin-right:4px}
+  main{padding-top:23px}
+  .dash{grid-template-columns:1fr}
+  .metrics{grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}
+  .card-head{padding:14px 16px 11px}
+  #accounts,#aws,#batches,#history{padding-inline:16px}
+  #lead{flex-wrap:wrap; margin-bottom:18px}
+  .caption{padding:12px 16px}
+  input,textarea,select{font-size:16px}
+  .money-hero strong{font-size:27px}
+  .event{grid-template-columns:90px auto; gap:10px}
+  .pad,.end,dialog .head{padding:15px}
+}
+@media(max-width:540px){
+  .bound{width:calc(100% - 26px)}
+  .controls{width:100%; gap:7px}
+  .controls button{flex:1; min-height:42px}
+  .subscriptions .row{width:100%}
+  .subscriptions button{flex:1; min-height:38px}
+  .acct-title{flex-wrap:wrap; gap:8px}
+  .acct-title .grow{flex-basis:120px}
+  .brand{font-size:19px}
+  #connection{font-size:11px}
+  .batch{grid-template-columns:minmax(0,1fr) minmax(0,42%); gap:9px 14px}
+  .batch .pill{text-align:center}
+  .quality-strip{grid-template-columns:1fr}
+  .quality-strip>div+div{border:0;padding:0}
+  .quality-strip>div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .quality-strip p{margin:0}
+  .quality-strip .numeric{font-size:20px;order:2}
+  .actions button{flex-grow:1}
+  .actions .primary{flex-basis:100%}
+  nav{justify-content:space-between}
+  nav button{font-size:12px;padding:0}
+  .batch .progress{grid-column:1; grid-row:2; display:flex; align-items:center; gap:12px}
+  .batch .progress .bar{width:50px; margin:0}
+  .batch .pill{grid-column:2; grid-row:1; justify-self:end}
+  .batch>svg{justify-self:end}
+  .batch .reason{font-size:11px}
+  .double{grid-template-columns:1fr}
+  .metrics{grid-template-columns:1fr}
+  .event{display:block}
+  .event time{display:block; margin-bottom:3px}
+  .empty{padding-block:24px; gap:10px}
+  .empty>svg{display:none}
+  .empty .muted{font-size:12px}
+  footer{flex-wrap:wrap}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="bound row">
+    <div class="brand"><span class="logo"></span>rodízio</div>
+    <nav aria-label="Seções">
+      <button data-tab="home" aria-current="page">Visão geral</button>
+      <button data-tab="queue">Fila</button>
+      <button data-tab="quality">Qualidade</button>
+      <button data-tab="activity">Histórico</button>
+    </nav>
+    <div id="system" class="row">
+      <span id="connection" class="dotlabel" role="status">Conectando</span>
+      <button class="icon flat" id="refresh" data-click="refresh" aria-label="Atualizar cotas" title="Atualizar cotas" disabled></button>
+      <button class="icon flat" id="theme" data-click="theme" aria-label="Alternar tema" title="Alternar tema"></button>
+    </div>
+  </div>
+</header>
+<main class="bound">
+  <div id="lead" class="split">
+    <div><h1>Visão geral</h1><p id="subtitle" class="muted">Consultando o agente local…</p></div>
+    <div class="controls">
+      <button id="toggle" data-click="toggle" disabled>Pausar fila</button>
+      <button class="primary" data-click="create" id="create" disabled>Novo lote</button>
+    </div>
+  </div>
+  <div class="notice bad" id="error" role="alert" hidden></div>
+  <div id="content" hidden>
+    <div class="notice warn" id="pause-note" hidden>Fila pausada. As etapas em curso podem terminar. Novas etapas aguardam a retomada.</div>
+    <details class="notice ok" id="autonomy" hidden>
+      <summary>Autonomia ativa · sem Ergo</summary>
+      <p>Lotes enviados pelo terminal nos projetos abaixo podem entrar automaticamente na fila. As correções mantêm as revisões obrigatórias.</p>
+      <ul id="autonomy-scope"></ul>
+      <p id="automatic-corrections" hidden>Correções automáticas ativas. Defeitos voltam para edição. Testes externos seguem para conferência na mesma cópia. Nenhum clique é necessário para essa retomada.</p>
+      <p>Use <code>rodizio autonomia desativar</code> para voltar à aprovação individual.</p>
+    </details>
+    <div class="dash" id="dash">
+      <section class="card">
+        <div class="split card-head subscriptions">
+          <h2>Contas</h2>
+          <div class="row">
+            <button class="slim" data-click="login" data-provider="claude">+ Conta Claude</button>
+            <button class="slim" data-click="login" data-provider="codex">+ Conta GPT</button>
+            <button class="slim" data-click="gcp">+ Conta GCP</button>
+          </div>
+        </div>
+        <div id="accounts"></div>
+        <div class="caption"><span data-icon="shield"></span><span>Com 70% de uso do Claude ou 85% do Codex, a fila para de iniciar etapas nessa conta. Etapas em curso e conversas por fora podem consumir a reserva listrada.</span></div>
+      </section>
+      <section class="card">
+        <div class="split card-head">
+          <div class="row"><h2>Amazon Ergo</h2><span id="ergo-state" class="pill"></span></div>
+          <button class="icon flat" data-click="settings" data-icon="settings" title="Limites do Ergo" aria-label="Limites do Ergo"></button>
+        </div>
+        <div id="aws"></div>
+      </section>
+    </div>
+    <section id="gcp" class="card pad stack" hidden>
+      <div class="split"><h2>Google Cloud</h2><span class="pill" id="gcp-month"></span></div>
+      <div class="gcp-grid" id="gcp-accounts"></div>
+      <p class="small">Cada chamada reserva antes o custo máximo e acerta pelo consumo que o Google informa. Uma resposta incerta mantém a reserva no teto. A conta só trabalha nos lotes que a escolherem e, com o teto esgotado, a etapa espera o mês seguinte.</p>
+    </section>
+    <section id="resources" class="card pad stack" hidden>
+      <div class="split">
+        <div class="controls"><h2>Recursos da máquina</h2><span class="pill" id="slots"></span></div>
+        <button class="slim" data-click="parallel" id="parallel"></button>
+      </div>
+      <dl id="readings" class="readings"></dl>
+      <p class="small" id="admission"></p>
+      <div id="executions" class="stack"></div>
+      <details><summary>Limites e últimas execuções</summary>
+        <div class="wrap small" id="resource-history"></div>
+      </details>
+    </section>
+    <section id="queue">
+      <div class="split section-title">
+        <div class="row"><h2>Fila de trabalho</h2><span id="count" class="counter"></span></div>
+        <button class="flat slim" data-tab="queue" id="see-queue">Ver todos</button>
+        <select id="filter" aria-label="Filtrar lotes" style="width:auto;font-size:13px" hidden>
+          <option value="all">Todos</option><option value="draft">Rascunhos</option><option value="open">Em aberto</option><option value="closed">Encerrados</option>
+        </select>
+      </div>
+      <div class="card" id="batches"></div>
+    </section>
+    <section id="quality" class="stack" hidden>
+      <div id="summary" class="quality-strip card pad"></div>
+      <div id="attention" class="stack" hidden></div>
+      <div id="human-feedback" class="stack"></div>
+      <div class="section-title quality-space"><h2>Desempenho por modelo solicitado</h2>
+        <p class="muted">A estimativa usa a mediana de pelo menos três tentativas aprovadas com consumo medido, na mesma categoria e esforço. Tokens e cota semanal têm unidades diferentes.</p>
+      </div>
+      <div id="performance" class="quality-grid"></div>
+      <div class="section-title quality-space"><h2>Distribuição sugerida</h2>
+        <p class="muted">As etapas usam velocidade normal. Os modelos do Codex compartilham a cota da conta GPT usada em cada tentativa.</p>
+      </div>
+      <div id="distribution" class="quality-grid"></div>
+    </section>
+    <section id="activity">
+      <div class="split section-title">
+        <h2>Histórico</h2>
+        <button class="flat slim" id="see-events" data-tab="activity">Ver histórico</button>
+      </div>
+      <div id="timeline" class="card timeline stack" hidden>
+        <div class="split"><h2>Consumo por janela</h2><select id="series" aria-label="Conta e janela"></select></div>
+        <div id="chart"></div>
+      </div>
+      <h2 id="event-title" class="section-title" hidden>Eventos</h2>
+      <ol class="card" id="history"></ol>
+    </section>
+    <footer class="split"><div class="row"><span data-icon="lock"></span> Painel local</div><span id="sync"></span></footer>
+  </div>
+</main>
+<dialog id="modal" aria-labelledby="dialog-title">
+  <div class="head split">
+    <h2 class="wrap" id="dialog-title"></h2>
+    <button class="flat icon" data-click="close" data-icon="close" aria-label="Fechar"></button>
+  </div>
+  <form id="form">
+    <div class="pad stack" id="fields"></div>
+    <div class="end"><div class="bad wrap" role="alert" id="feedback" hidden></div><div class="actions" id="actions"></div></div>
+  </form>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+'use strict';
+
+const $ = id => document.getElementById(id);
+const modal = $('modal');
+const fmt = new Intl.NumberFormat('pt-BR', {style:'currency',currency:'USD'});
+const money = n => Number.isFinite(n) ? fmt.format(n) : '—';
+const clock = (at,day=false) => at && Number.isFinite(+at)
+  ? new Date(+at).toLocaleString('pt-BR', {day:day?'2-digit':undefined,month:day?'2-digit':undefined,hour:'2-digit',minute:'2-digit'})
+  : '—';
+const pct = n => Number.isFinite(n) ? n.toLocaleString('pt-BR',{maximumFractionDigits:1})+'%' : '—';
+const clamp = n => Math.min(100,Math.max(0,Number(n)||0));
+const html = text => String(text ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const paths = {
+  moon:'M20 14A9 9 0 0 1 10 4a9 9 0 1 0 10 10Z',
+  sun:'M17 12a5 5 0 1 0-10 0 5 5 0 1 0 10 0M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2',
+  refresh:'M3 10a9 9 0 0 1 15-5l3 3m0-6v6h-6m6 6a9 9 0 0 1-15 5l-3-3m0 6v-6h6',
+  pause:'M8 5v14M16 5v14',play:'M7 4v16l13-8Z',add:'M12 4v16M4 12h16',
+  settings:'M4 7h8m6 0h2M4 17h2m6 0h8M18 7a3 3 0 1 0-6 0 3 3 0 1 0 6 0M12 17a3 3 0 1 0-6 0 3 3 0 1 0 6 0',
+  shield:'M12 2 4 5v6q0 7 8 11 8-4 8-11V5ZM9 12l2 2 4-4',
+  lock:'M6 10h12q2 0 2 2v8H4v-8q0-2 2-2ZM7 10V7a5 5 0 1 1 10 0v3m-5 4v2',
+  close:'M6 6l12 12M6 18 18 6',right:'M9 6l6 6-6 6',
+  next:'M4 12h16m-6-6 6 6-6 6',
+  layers:'M2 7l10-5 10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5',
+  claude:'M12 2v20M2 12h20M7 3l10 18M3 7l18 10M17 3 7 21M21 7 3 17',
+  codex:'M4 6l6 6-6 6m9 0h7',
+  cloud:'M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 11.5 3.3 3.3 0 0 0 7 18Z',
+};
+const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[name]}"/></svg>`;
+const statusLabel = {draft:'Rascunho', queued:'Na fila', running:'Em execução', waiting:'Aguardando', paused:'Pausado', done:'Concluído',cancelled:'Cancelado',pending:'Pendente',review:'Aguardando Opus',validation:'Em validação',needs_changes:'Corrigir entrega'};
+const names = {claude:'Claude',codex:'Codex',ergo:'Ergo',gcp:'Google Cloud'};
+const chip = s => `<span class="pill ${['done','running'].includes(s)?'ok':s==='needs_changes'?'bad':['waiting','draft','paused','review'].includes(s)?'warn':''}">${html(statusLabel[s]||s)}</span>`;
+const models = {'gpt-6-luna':'GPT-6 Luna','gpt-6.2-sol':'GPT-6.2 Sol','gpt-6.1-terra':'GPT-6.1 Terra','gpt-6.3-astra':'GPT-6.3 Astra','claude-opus-5-5':'Claude Opus 5.5','global.amazon.ergo-1.0':'Amazon Ergo'};
+const modelName = id => models[id] || id;
+const effortName = effort => ({medium:'médio',high:'alto'}[effort] || effort);
+const count = value => Number.isFinite(value) ? value.toLocaleString('pt-BR') : '—';
+const duration = ms => !Number.isFinite(ms)?'—':ms<60000?Math.round(ms/1000)+' s':Math.floor(ms/60000)+' min '+Math.floor(ms%60000/1000)+' s';
+const done = b => ['done','cancelled'].includes(b.status);
+const page = new URL(location.href);
+let wanted = page.searchParams.get('lote');
+let token = new URLSearchParams(page.hash.slice(1)).get('t');
+if (page.hash) {
+  page.hash = '';
+  history.replaceState(null,'',page);
+}
+try {
+  if (token) sessionStorage.setItem('rodizio.fila',token);
+  else token = sessionStorage.getItem('rodizio.fila');
+} catch {}
+let theme;
+try { theme = localStorage.getItem('fila.tema'); } catch {}
+function useTheme(dark) {
+  theme = dark ? 'dark' : 'light';
+  document.documentElement.dataset.theme = theme;
+  $('theme').innerHTML = icon(dark?'sun':'moon');
+}
+useTheme(theme?theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches);
+document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
+$('create').innerHTML=icon('add')+'Novo lote';
+$('refresh').innerHTML=icon('refresh');
+let state, online=false, pending=false, tab='home', request=0, current, toastTimer;
+function notify(text) {
+  $('toast').textContent=text;
+  $('toast').hidden=false;
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>$('toast').hidden=true,4000);
+}
+function showError(text) {
+  if (!modal.open) return notify(text);
+  $('feedback').hidden=false;
+  $('feedback').textContent=text;
+}
+async function api(payload) {
+  const help='Abra o painel pelo comando rodizio painel para iniciar uma sessão.';
+  if (!token) throw Error(help);
+  const options = {method:payload?'POST':'GET',headers:{'X-Rodizio-Token':token}, cache:'no-store',
+    signal:AbortSignal.timeout(payload?90000:10000),redirect:'error',credentials:'omit'};
+  if (payload) {
+    options.headers['Content-Type']='application/json';
+    options.body=JSON.stringify(payload);
+  }
+  let response;
+  try { response=await fetch(payload?'/api/action':'/api/state',options); }
+  catch { throw Error('Sem resposta do agente. Confira o estado da fila antes de tentar de novo.'); }
+  if ([401,403].includes(response.status)) throw Error(help);
+  const body=await response.json();
+  if (!response.ok || body.erro) throw Error(body.erro||'A solicitação falhou.');
+  return body;
+}
+function buttons() {
+  const blocked=!online||pending;
+  for (const id of ['refresh','toggle','create','parallel']) $(id).disabled=blocked;
+  document.querySelectorAll('[data-click="login"],[data-click="gcp"]').forEach(btn=>btn.disabled=blocked);
+  $('refresh').disabled=blocked || !!state?.refreshing;
+  $('refresh').querySelector('svg').classList.toggle('busy',!!state?.refreshing);
+  $('toggle').innerHTML=state?.paused?icon('play')+'Continuar fila':icon('pause')+'Pausar fila';
+  $('toggle').title=state?.paused?'Voltar a iniciar etapas':'Pausar após a conclusão das etapas atuais';
+  $('connection').className='dotlabel '+(!online||state?.paused?'caution':'live');
+  $('connection').textContent=!online?'Sem conexão':state.refreshing?'Atualizando':state.paused?'Pausado':'Ao vivo';
+  $('form').querySelectorAll('button,input,select,textarea').forEach(el=>el.disabled=el.hasAttribute('data-locked') || pending || (!online && el.dataset.click!=='close'));
+}
+async function load() {
+  const seq=++request;
+  try {
+    const next=await api();
+    if (seq!==request) return;
+    state=next;
+    online=true;
+    $('error').hidden=true;
+    $('content').hidden=false;
+    $('sync').textContent='Painel atualizado às '+clock(Date.now());
+    render();
+    if (wanted && !modal.open) {
+      const b=state.batches.find(x=>x.id===wanted);
+      wanted=null;
+      if (b) openBatch(b);
+      else notify('Este lote não aparece na fila.');
+    }
+  } catch(e) {
+    if (seq!==request) return;
+    online=false;
+    $('error').textContent=e.message;
+    $('error').hidden=false;
+    $('subtitle').textContent=state?'Exibindo a última leitura recebida.':'Conexão indisponível';
+  } finally { buttons(); }
+}
+async function act(action,data={},message) {
+  if (pending || !online) return;
+  pending=true;
+  buttons();
+  try {
+    const reply=await api({action,...data});
+    if (modal.open) modal.close();
+    await load();
+    if (['draft','revise'].includes(action) && online) {
+      const batch=state.batches.find(b=>reply.id?b.id===reply.id:b.title===data.title&&b.status==='draft');
+      if (batch) openBatch(batch);
+    } else if (message) notify(message);
+  } catch(e) { showError(e.message); }
+  finally { pending=false; buttons(); }
+}
+function accountName(a) {
+  if (a.provider==='codex') return a.name||'Codex';
+  if (a.provider==='gcp') return a.name||a.id;
+  return a.name&&a.name!=='Claude'?'Claude · '+a.name:'Claude';
+}
+// A Google Cloud account has no quota windows: one bar for the month's ceiling.
+function gcpAccount(a) {
+  const use=clamp(a.limit?(a.spent+a.reserved)/a.limit*100:100);
+  const [label,color]=a.state==='ready'?['Disponível','ok']:a.state==='limit'?['Teto atingido','warn']:['Sem credencial',''];
+  return `<article class="account">
+    <div class="row acct-title">
+      <div class="avatar gcp">${icon('cloud')}</div>
+      <div class="grow">
+        <div class="acct-name"><strong>${html(accountName(a))}</strong></div>
+        <div class="small wrap">${html(modelName(a.model))} · ${html(a.project)} · ${html(a.region)}${a.customPrices?' · preços próprios':''}</div>
+      </div>
+      <span class="pill ${color}">${label}</span>
+    </div>
+    <div class="metrics"><div class="wrap">
+      <div class="split"><span>Teto mensal de ${money(a.limit)}</span><strong class="num">${pct(use)}</strong></div>
+      <div class="bar" style="--color:var(--ok)"><i style="width:${use}%"></i></div>
+      <small>${money(a.available)} livres · renova no dia 1 em UTC</small>
+    </div></div>
+    ${a.reason&&a.state!=='ready'?`<p class="reason">${html(a.reason)}</p>`:''}
+    <button class="slim" data-click="gcp" data-account="${html(a.id)}">Alterar conta</button>
+  </article>`;
+}
+function showGcp(g) {
+  const list=g?.accounts||[];
+  $('gcp').hidden=tab!=='home'||!list.length;
+  if ($('gcp').hidden) return;
+  $('gcp-month').textContent=g.month+' · UTC';
+  const opened=new Set([...$('gcp-accounts').querySelectorAll('details[open]')].map(el=>el.dataset.id));
+  update('gcp-accounts',list.map(a=>`<article class="stack">
+    <div class="split"><strong class="wrap">${html(a.id)}</strong><span class="small">${a.removed?'Removida':html(modelName(a.model))}</span></div>
+    <dl>${billRow('Consumo',a.spent)}${billRow('Reservado',a.reserved)}${billRow('Disponível',a.available)}${billRow('Teto mensal',a.limit)}${billRow('Projeção mensal',a.forecast)}</dl>
+    ${a.projects.length?`<details data-id="${html(a.id)}"><summary>Gastos por projeto</summary><dl>${a.projects.map(p=>billRow(p.project,p.spent)).join('')}</dl></details>`:''}
+  </article>`).join(''));
+  $('gcp-accounts').querySelectorAll('details').forEach(el=>el.open=opened.has(el.dataset.id));
+}
+function gcpDialog(a) {
+  const models=[...new Set([...(state.gcp?.models||[]),...(a?[a.model]:[])])];
+  openDialog({type:'gcp',account:a},a?'Alterar conta do Google Cloud':'Adicionar conta do Google Cloud',`
+    <label class="field">Apelido<input name="alias" required maxlength="40" placeholder="Ex. vertex" autocapitalize="none" autocomplete="off" spellcheck="false" value="${html(a?.id.slice(4))}" ${a?'readonly':'autofocus'}></label>
+    <div class="double">
+      <label class="field">ID do projeto<input name="project" required maxlength="30" spellcheck="false" placeholder="meu-projeto-123" value="${html(a?.project)}"></label>
+      <label class="field">Região<input name="region" required maxlength="40" spellcheck="false" value="${html(a?.region||'global')}"></label>
+    </div>
+    <label class="field">Modelo<select name="model" required>${models.map(m=>option(m,modelName(m),a?.model)).join('')}</select></label>
+    <label class="field">Teto mensal em US$<input name="limit" type="number" min="0" step="0.01" required value="${html(a?.limit)}"></label>
+    <label class="field">Arquivo de credencial · opcional<input name="credentials" maxlength="4096" spellcheck="false" placeholder="Padrão do gcloud (application_default_credentials.json)" value="${html(a?.credentials)}"></label>
+    <p class="muted">A cobrança sai na fatura do projeto. O teto vale para o mês em UTC e cada chamada reserva antes o custo máximo. A conta só trabalha nos lotes que a escolherem, e um lote com ela sempre pede sua aprovação.</p>
+    <p class="muted">Uma conta com claude-opus-5-5 pode ocupar o lugar da conta do Claude. Com outro modelo, ela ocupa o lugar da conta GPT.${a?' Mudar projeto, região ou modelo pausa os lotes em aberto que usam a conta.':''}</p>
+    <details><summary>Cadastrar pelo terminal</summary>
+      <pre>rodizio contas adicionar-gcp APELIDO --projeto ID --modelo MODELO --teto US$</pre>
+      <p class="muted">Pelo terminal dá para informar preços próprios com --precos.</p>
+    </details>`,closeBtn+submit(a?'Salvar conta':'Adicionar conta'));
+}
+function account(a) {
+  if (a.provider==='gcp') return gcpAccount(a);
+  const claude=a.provider==='claude';
+  const provider=claude?'claude':'codex';
+  const limit=a.threshold||(claude?70:85);
+  const [label,color]=a.state==='ready'?['Disponível','ok']:a.state==='limit'?[a.windows.some(w=>w.used===100 && !w.key?.startsWith('scope:'))?'Esgotada':'Em reserva','warn']:['Sem confirmação',''];
+  const bars=(a.windows||[]).map(w=>`<div class="wrap">
+    <div class="split"><span>${html(w.label)}</span><strong class="num">${pct(w.used)}</strong></div>
+    <div class="bar" style="--color:var(--${claude?'orange':'blue'})"><i style="width:${clamp(w.used)}%"></i><b style="width:${100-limit}%"></b></div>
+    <small>${w.resetsAt?'Renova em '+clock(w.resetsAt,true):'Renovação desconhecida'}${w.at&&w.at!==a.at?' · Leitura '+clock(w.at,true):''}</small>
+    ${w.forecast?`<div class="small">${html(w.forecast)}</div>`:''}
+  </div>`).join('');
+  return `<article class="account">
+    <div class="row acct-title">
+      <div class="avatar ${provider}">${icon(provider)}</div>
+      <div class="grow">
+        <div class="acct-name"><strong>${html(accountName(a))}</strong></div>
+        <div class="small wrap">${a.email?html(a.email)+' · ':''}${a.at?'Leitura '+clock(a.at,true):'Aguardando leitura'}</div>
+      </div>
+      <span class="pill ${color}">${label}</span>
+    </div>
+    ${bars?`<div class="metrics">${bars}</div>`:''}
+    ${a.reason&&a.state!=='ready'?`<p class="reason">${html(a.reason)}</p>`:''}
+  </article>`;
+}
+function billRow(label,value) {return `<div><dt>${html(label)}</dt><dd>${money(value)}</dd></div>`;}
+function bill(e) {
+  const use=clamp(e.limit?(e.spent+e.reserved)/e.limit*100:0);
+  const color=use>=90?'bad':use>=75?'warn':'ink';
+  $('ergo-state').className='pill'+(e.enabled?' ok':'');
+  $('ergo-state').textContent=e.enabled?'Ativo':'Desligado';
+  const projects=(e.projects||[]).map(p=>billRow(p.project,p.spent)).join('');
+  const warning=e.enabled&&(e.available<1.35?'Saldo insuficiente para reservar US$ 1,35 por chamada.':use>=50?`Você comprometeu ${pct(use)} do orçamento do mês.`:'');
+  const opened=$('aws').querySelector('details')?.open;
+  $('aws').innerHTML=`<div>
+      <p class="small">${state.hermes?'Hermes + Rodízio':'Bedrock'} · ${html(e.month)} · UTC</p>
+      <div class="row money-hero">
+        <div class="ring">
+          <svg aria-hidden="true" viewBox="0 0 84 84">
+            <circle cx="42" cy="42" r="36" stroke="var(--soft)"/>
+            <circle cx="42" cy="42" r="36" pathLength="100" stroke="var(--${color})" stroke-dasharray="${use} 100" stroke-linecap="butt"/>
+          </svg><b>${Math.round(use)}%</b>
+        </div>
+        <div><span class="muted">Disponível no mês</span><strong>${money(e.available)}</strong><small>de ${money(e.limit)}</small></div>
+      </div>
+    </div>
+    <dl>${billRow('Consumo bruto',e.spent)}${billRow('Reservado',e.reserved)}${billRow('Teto por lote',e.batchLimit)}${billRow('Projeção mensal',e.forecast)}</dl>
+    ${warning?`<p class="notice ${use>=90?'bad':'warn'}">${warning}</p>`:''}
+    ${projects?`<details ${opened?'open':''}><summary>Gastos por origem</summary><dl>${projects}</dl></details>`:''}
+    <p class="small">${state.hermes?'As conversas do Hermes usam o teto mensal. ':''}Na fila, o Ergo exige autorização por lote e só atende triagens de baixo risco quando as duas contas escolhidas atingem a reserva.</p>`;
+}
+const batchChip = b => b.evidenceWait ? '<span class="pill warn">Aguardando testes</span>' : chip(b.status);
+function batchRow(b) {
+  const reason=b.evidenceWait || b.waitReason || (b.status==='running' && b.steps.some(s=>s.verification && s.status==='running') ? 'Conferindo testes externos em leitura' : b.reason);
+  const n=b.steps.filter(s=>s.status==='done').length;
+  const total=b.steps.length;
+  const step=b.steps.find(s=>s.status!=='done');
+  return `<button class="batch" data-batch="${html(b.id)}">
+    <span><strong class="cut">${html(b.title)}</strong><small class="cut">${html(b.project)}</small>
+    ${step?.model || b.critical ? `<small class="cut step-meta">${b.critical ? icon('shield')+' Crítico · ' : ''}${step?.model ? html(modelName(step.model)) : 'Revisão obrigatória'}</small>`:''}
+    ${!b.evidenceWait && b.correction?.revision?`<span class="reason">Correção preparada${b.correction.validation?' com testes externos':''} · Confira e aprove</span>`:reason?`<span class="reason">${html(reason)}</span>`:''}</span>
+    <span class="progress"><small>${n} de ${total} etapas</small><span class="bar"><i style="width:${clamp(100*n/total)}%"></i></span></span>
+    <span class="batch-price">${usesGcp(b)||b.gcp?`<small>Google Cloud</small><br>${money(b.gcp?.spent??0)}`:`<small>Ergo</small><br>${b.ergo?money(b.spent):'Desligado'}`}</span>
+    ${batchChip(b)}${icon('right')}
+  </button>`;
+}
+function update(id,source) {
+  const container=$(id);
+  if(container._last!==source) {
+    container.innerHTML=source;
+    container._last=source;
+  }
+}
+function showHistory() {
+  const series=[];
+  for (const a of state.accounts) {
+    const rows=new Map();
+    for (const w of a.history||[]) {
+      if (!Number.isFinite(w.at)||!Number.isFinite(w.used)) continue;
+      if (!rows.has(w.key)) rows.set(w.key,[]);
+      rows.get(w.key).push(w);
+    }
+    for (const [key,points] of rows) {
+      const label=[accountName(a),points.at(-1).label].filter(Boolean).join(' · ');
+      series.push({value:JSON.stringify([a.id,key]),label,points,threshold:a.threshold||(a.provider==='claude'?70:85),color:a.provider==='claude'?'orange':'blue'});
+    }
+  }
+  $('timeline').hidden=!series.length;
+  if (!series.length) return;
+  const selected=$('series').value;
+  update('series',series.map(row=>option(row.value,row.label)).join(''));
+  if (series.some(s=>s.value===selected)) $('series').value=selected;
+  const {points,threshold,color}=series.find(s=>s.value===$('series').value)||series[0];
+  const first=points[0],last=points.at(-1);
+  const line=points.map((p,i)=>{
+    const prev=points[i-1];
+    const gap=!prev||prev.resetsAt!==p.resetsAt||p.at-prev.at>30*60*1000;
+    const x=(p.at-first.at)/Math.max(1,last.at-first.at)*1000;
+    return (gap?'M':'L')+x.toFixed(1)+' '+(100-clamp(p.used))+(gap?'h0.1':'');
+  }).join(' ');
+  update('chart',`<div class="split"><strong>Última leitura · ${pct(last.used)}</strong><span class="legend">Linha tracejada · reserva em ${pct(threshold)}</span></div>
+    ${points.length<2?'<p class="muted">O gráfico começa com a próxima leitura.</p>':`
+    <svg viewBox="-3 -3 1006 106" preserveAspectRatio="none" role="img" aria-label="Uso de ${pct(first.used)} para ${pct(last.used)}, de zero a cem por cento">
+      <path d="M0 0h1000 M0 50h1000 M0 100h1000" stroke="var(--line)" vector-effect="non-scaling-stroke"/>
+      <path d="M0 ${100-clamp(threshold)}h1000" stroke="var(--mute)" stroke-dasharray="3 6" stroke-width="1" vector-effect="non-scaling-stroke"/>
+      <path d="${line}" stroke="var(--${color})" vector-effect="non-scaling-stroke" stroke-width="2.5"/>
+    </svg>
+    <div class="split legend"><span>${clock(first.at,true)}</span><span>${clock(last.at,true)}</span></div>`}
+    <p class="small">Até sete dias de leituras. A linha se interrompe em renovações ou intervalos acima de 30 minutos.</p>`);
+}
+function showQuality() {
+  const batches=state.batches.filter(b=>b.version===3);
+  const validated=batches.filter(b=>b.status==='done').length;
+  const reviewed=batches.filter(b=>b.steps.some(s=>s.category==='review'&&s.quality?.pass)).length;
+  const waiting=batches.filter(b=>b.status==='review').length;
+  const issues=batches.filter(b=>b.status==='needs_changes');
+  const unrated=batches.filter(b=>b.status==='done'&&!b.feedback);
+  const rated=state.feedback||{count:0,firstPass:0,minutes:0,omissions:0};
+  update('summary',[[validated,'Lotes validados'],[reviewed,'Aprovados pelo Opus'],[waiting,'Aguardando revisão do Opus']]
+    .map(([value,label])=>`<div><strong class="numeric">${count(value)}</strong><p class="muted">${label}</p></div>`).join(''));
+  $('attention').hidden=!issues.length;
+  update('attention',issues.length?`<h2>${issues.some(b=>b.evidenceWait)?'Entregas pendentes':'Correção necessária'}</h2><div class="card pad">${issues.map(batchRow).join('')}</div>`:'');
+  update('human-feedback',`<div class="split section-title quality-space"><h2>Sua avaliação</h2><span class="small">${count(rated.count)} de ${count(validated)} lotes</span></div>
+    ${rated.count?`<div class="card pad quality-strip">
+      <div><strong class="numeric">${pct(rated.firstPass/rated.count*100)}</strong><p class="muted">Aceitos de primeira</p></div>
+      <div><strong class="numeric">${count(rated.minutes)} min</strong><p class="muted">Retrabalho total</p></div>
+      <div><strong class="numeric">${count(rated.omissions)}</strong><p class="muted">Omissões identificadas</p></div>
+    </div>`:'<p class="muted">Ao concluir um lote, avalie a entrega e registre o tempo de retrabalho nos detalhes.</p>'}
+    ${unrated.length?`<details class="card pad"><summary>Lotes para avaliar (${count(unrated.length)})</summary>${unrated.map(batchRow).join('')}</details>`:''}`);
+  const rows=(state.performance||[]).map(p=>`<article class="card pad quality-card">
+    <div class="split"><h3>${html(modelName(p.model))}</h3><small>${html(state.presets[p.category]?.label)} · ${html(effortName(p.effort))}</small></div>
+    <strong>${count(p.passed)} de ${count(p.runs)} tentativas aprovadas</strong>
+    <div class="bar"><i style="width:${clamp(p.passed/p.runs*100)}%"></i></div>
+    <dl>
+      <div><dt>Aprovações de primeira</dt><dd>${count(p.firstPass)}</dd></div>
+      <div><dt>Novas tentativas</dt><dd>${count(p.retries)}</dd></div>
+      <div><dt>Tempo médio por tentativa</dt><dd>${duration(p.durationMs/p.runs)}</dd></div>
+      <div><dt>Tokens medidos (${count(p.measured)}/${count(p.runs)})</dt><dd>${p.measured?count(p.tokens):'—'}</dd></div>
+      <div><dt>Estimativa em tokens</dt><dd>${Number.isFinite(p.estimate)?count(p.estimate):'Amostras '+count(p.samples)+'/3'}</dd></div>
+    </dl></article>`);
+  update('performance',rows.join('')||`<div class="card pad empty">${icon('layers')}<div><h3>Aguardando a primeira execução</h3><p class="muted">Os resultados dos novos lotes aparecerão aqui. Lotes antigos permanecem no histórico.</p></div></div>`);
+  update('distribution',Object.entries(state.presets||{}).map(([category,p])=>`<article class="card pad quality-card">
+    <div class="split"><h3>${html(p.label)}</h3><span class="small">Esforço ${html(effortName(p.effort))}</span></div>
+    <div class="row"><span class="avatar ${p.model===state.presets.review.model?'claude':'codex'}">${icon(p.model===state.presets.review.model?'claude':'codex')}</span>
+      <div class="wrap"><strong>${html(modelName(p.model))}</strong>${modelAvailability(p)}</div></div>
+    <p class="muted">${html(p.reason)}</p>
+  </article>`).join(''));
+}
+function modelAvailability(step) {
+  if (step.model===state.presets.review.model) return '<p class="small">Cota do perfil escolhido no lote</p>';
+  return state.accounts.filter(a=>a.provider==='codex').map(a=>
+    `<p class="small">${html(accountName(a))} · ${html(availability(step,a.id))}</p>`).join('');
+}
+function availability(step,profile) {
+  const opus=step.model===state.presets.review.model;
+  const account=state.accounts.find(a=>a.id===profile);
+  if (account?.provider==='gcp') return account.state==='ready'
+    ? 'Roda em '+modelName(account.model)+' na Vertex · '+money(account.available)+' livres no teto'
+    : account.reason||'Conta do Google Cloud sem confirmação';
+  if (!account || account.state==='unknown') return 'Disponibilidade sem confirmação';
+  if (!opus && !account.models?.some(m=>m.model===step.model&&m.efforts.includes(step.effort))) return 'Modelo ou esforço indisponível no catálogo';
+  return account.state==='ready'?'Disponível':'Aguardará a renovação da cota';
+}
+function modelInfo(s,{profile,codexProfile='codex'}) {
+  const p=state.presets[s.category];
+  const estimate=state.performance?.find(row=>row.model===s.model&&row.category===s.category&&row.effort===s.effort)?.estimate;
+  const usage=Number.isFinite(estimate)?'Estimativa de '+count(estimate)+' tokens':'Ainda sem três amostras para estimar';
+  return `<span>${html(p.reason)}${p.model!==s.model?' Modelo ajustado no plano.':''}</span>
+    <span>${html(availability(s,s.model===state.presets.review.model?profile:codexProfile))} · ${usage}</span>`;
+}
+const loadName = load => load==='light'?'Leve':'Exclusiva';
+const reading = n => Number.isFinite(n)?n.toLocaleString('pt-BR',{maximumFractionDigits:1}):'…';
+function showResources(r) {
+  $('resources').hidden=!r||!['home','queue'].includes(tab);
+  if ($('resources').hidden) return;
+  const auto=r.mode==='automatico', m=r.metrics;
+  $('parallel').textContent=auto?'Usar modo serial':'Ativar modo automático';
+  $('slots').textContent=(auto?'Automático':'Serial')+' · '+r.active.length+' em execução';
+  const readings=m?[['RAM disponível',m.available,' GiB'],['Swap livre',m.swapFree,' GiB'],['Disco livre',m.diskFree,' GiB'],
+    ['CPU',m.cpu,'%'],['Temperatura',m.temperature,' °C'],['Pressão de RAM',m.memoryPressure,'%'],['Pressão de disco',m.ioPressure,'%']]:[];
+  update('readings',readings.map(([label,n,unit])=>`<div><dt>${label}</dt><dd>${reading(n)}${unit}</dd></div>`).join(''));
+  const reason=r.reason || (r.active.some(a=>a.load==='heavy')?'Etapa exclusiva em execução.':
+    m?.heavyWaiting?'Trava de carga pesada ocupada ou solicitada.':'');
+  $('admission').className=reason?'reason':'small';
+  $('admission').textContent=[reason,auto?'Até duas leves, uma por conta. Cargas pesadas rodam sozinhas.':'Uma etapa por vez.',
+    auto&&r.secondary?'Codex adicional nos projetos autorizados · '+r.secondary+'.':'',
+    m?'Estabilidade para a segunda vaga · '+Math.min(60,r.stableSeconds)+'/60 s.':''].filter(Boolean).join(' ');
+  update('executions',r.active.map(a=>`<button data-batch="${html(a.id)}">
+    <span class="wrap">${html(a.step)}<br><small>${html(a.profile)} · ${loadName(a.load)} · ${duration(Date.now()-a.at)}</small></span>
+    <span>${a.metrics?reading(a.metrics.memory)+' GiB · CPU '+reading(a.metrics.cpu)+'%':'Preparando'}</span></button>`).join(''));
+  const caps=Object.entries(r.limits||{}).map(([type,c])=>`<p>${loadName(type)} · ${c.gib} GiB de RAM · ${c.swapMiB} MiB de swap · ${c.cpu}% de CPU · ${c.tasks} tarefas</p>`);
+  update('resource-history',caps.join('')+r.recent.map(a=>`<p>${clock(a.endedAt,true)} · ${html(a.title)} · ${html(a.profile)} · ${loadName(a.load)} · ${duration(a.endedAt-a.at)}${Number.isFinite(a.peak)?' · pico de '+reading(a.peak)+' GiB':''}</p>`).join(''));
+}
+function render() {
+  const {accounts,ergo,batches,events,paused}=state;
+  const open=batches.filter(b=>!done(b));
+  const drafts=open.filter(b=>b.status==='draft').length;
+  const running=open.filter(b=>['running','validation'].includes(b.status));
+  showResources(state.resources);
+  $('pause-note').hidden=!paused;
+  $('autonomy').hidden=!state.autonomy;
+  if (state.autonomy) {
+    $('automatic-corrections').hidden=!state.autonomy.automaticCorrections;
+    const scope=[...state.autonomy.projects,...state.autonomy.lots.map(id=>'Correções do lote '+id)];
+    update('autonomy-scope',scope.map(item=>'<li>'+html(item)+'</li>').join(''));
+  }
+  $('subtitle').textContent=tab==='activity'?'Decisões, alertas e mudanças na fila.':
+    tab==='quality'?'Critérios, revisões e desempenho dos novos lotes.':
+    running.length>1?'Duas etapas em execução.':running.length?'Em execução · '+running[0].title:
+    drafts?`${drafts} ${drafts===1?'lote aguarda':'lotes aguardam'} sua aprovação.`:
+    open.length?'A fila prioriza a etapa mais antiga que pode iniciar.':'Acompanhe as cotas e organize as próximas tarefas.';
+  $('dash').hidden=tab!=='home';
+  $('queue').hidden=!['home','queue'].includes(tab);
+  $('activity').hidden=!['home','activity'].includes(tab);
+  $('quality').hidden=tab!=='quality';
+  if (tab==='quality') showQuality();
+  $('timeline').hidden=$('event-title').hidden=tab!=='activity';
+  if (tab==='activity') showHistory();
+  $('activity').querySelector('.section-title').hidden=tab==='activity';
+  $('queue').querySelector('h2').textContent=tab==='queue'?'Lotes':'Fila de trabalho';
+  $('filter').hidden=tab!=='queue';
+  $('see-queue').hidden=tab!=='home'||!batches.length;
+  $('see-events').hidden=tab!=='home'||!events.length;
+  update('accounts',accounts.map(account).join('')||'<p class="empty muted">Aguardando leituras das contas.</p>');
+  bill(ergo);
+  showGcp(state.gcp);
+  const filter=$('filter').value;
+  const list=tab==='home'?open:batches.filter(b=>filter==='draft'?b.status==='draft':filter==='open'?!done(b):filter==='closed'?done(b):true);
+  $('count').textContent=list.length;
+  const empty=tab==='queue'&&filter!=='all';
+  update('batches',list.map(batchRow).join('')||`<div class="empty">${icon('layers')}<div class="grow">
+    <h3>${empty?'Nenhum lote neste filtro':'Fila livre'}</h3>
+    <p class="muted">${empty?'Selecione outro filtro para ver os demais lotes.':'Crie um lote aqui ou peça uma delegação pelo Claude, Codex ou Hermes. Você aprova as etapas antes da execução.'}</p>
+  </div></div>`);
+  const feed=tab==='home'?events.slice(0,4):events;
+  update('history',feed.map(ev=>`<li class="event"><time>${clock(ev.at,true)}</time><span class="wrap">${html(ev.message)}</span></li>`).join('')||'<li class="empty muted">Os eventos da fila aparecerão aqui.</li>');
+  if (current?.type==='batch' && modal.open && !pending) {
+    const fresh=batches.find(b=>b.id===current.batch.id);
+    if (fresh && current.batch.status==='needs_changes' && (fresh.revision!==current.batch.revision ||
+        fresh.evidenceWait!==current.batch.evidenceWait || fresh.status!==current.batch.status)) {
+      const {feedback,stepId}=$('form').elements;
+      if (feedback && stepId && (feedback.value!==feedback.defaultValue || stepId.value!==current.batch.correction?.stepId)) {
+        showError('Chegou uma nova versão. Mantivemos sua edição aqui. Reabra o lote para conferir a atualização antes de aprovar.');
+      } else {
+        openBatch(fresh);
+        notify('Lote atualizado. Confira a nova versão.');
+      }
+    }
+    if (fresh && !['draft','needs_changes'].includes(current.batch.status) && JSON.stringify(fresh)!==JSON.stringify(current.batch)) {
+      const scroll=modal.scrollTop;
+      const opened=[...$('fields').querySelectorAll('details')].map(el=>el.open);
+      openBatch(fresh);
+      $('fields').querySelectorAll('details').forEach((el,i)=>el.open=opened[i]??el.open);
+      modal.scrollTop=scroll;
+    }
+  }
+  buttons();
+}
+
+function option(value,text,selected) {
+  return `<option value="${html(value)}" ${value===selected?'selected':''}>${html(text)}</option>`;
+}
+// A Google Cloud account takes the GPT slot, or the Claude slot when its model is the Opus.
+const slotAccounts = codex => state.accounts.filter(a=>a.provider===(codex?'codex':'claude') ||
+  (a.provider==='gcp' && (codex || a.model===state.presets.review.model)));
+const usesGcp = b => [b.profile,b.codexProfile].some(id=>String(id??'').startsWith('gcp:'));
+function accountSelect(provider,selected) {
+  const codex=provider==='codex';
+  const list=slotAccounts(codex);
+  const gcp=list.some(a=>a.provider==='gcp');
+  const opts=list.map(a=>option(a.id,accountName(a)+(a.provider==='gcp'?' · '+modelName(a.model):a.email?' · '+a.email:''),selected)).join('');
+  return `<label class="field">${codex?(gcp?'Conta das demais etapas (GPT ou Google Cloud)':'Conta GPT (Codex)'):(gcp?'Conta do Opus (Claude ou Google Cloud)':'Conta do Claude')}<select required name="${codex?'codexProfile':'profile'}">
+    ${list.some(a=>a.id===selected)?'':'<option value="">Escolha a conta</option>'}${opts}
+  </select></label>`;
+}
+function ergoAccess(ergo) {
+  return state.ergo.enabled?`<label class="check"><input type="checkbox" name="ergo" ${ergo?'checked':''}>
+    <span>Autorizar o Ergo apenas em triagens elegíveis, até <strong>${money(state.ergo.batchLimit)}</strong> neste lote e ${money(state.ergo.limit)} no mês.</span></label>
+    <p class="small" id="ergo-help"></p>`:'<p class="muted">O Ergo está desligado nas configurações.</p>';
+}
+const closeBtn='<button type="button" data-click="close">Fechar</button>';
+const submit = title => `<button class="primary" type="submit">${title}${icon('next')}</button>`;
+function openDialog(info,title,body,actions=closeBtn) {
+  current=info;
+  $('feedback').hidden=true;
+  $('dialog-title').textContent=title;
+  $('fields').innerHTML=body;
+  $('actions').innerHTML=actions;
+  if (!modal.open) modal.showModal();
+  modal.scrollTop=0;
+  buttons();
+}
+function stepData(field) {
+  const f=field.elements;
+  const criteria=f.criteria.value.split('\n').map(c=>c.trim()).filter(Boolean);
+  return {title:f.step.value.trim(),prompt:f.prompt.value.trim(),category:f.category.value,
+    model:f.model.value,effort:f.effort.value,mode:f.mode.value,critical:f.stepCritical.checked,
+    load:f.load.value,dependsOn:f.dependsOn.value.split(/[\s,]+/).filter(Boolean),
+    ...(criteria.length?{criteria}:{})};
+}
+function refreshPlan() {
+  const form=$('form').elements;
+  const profiles={profile:form.profile.value,codexProfile:form.codexProfile.value};
+  let canUseErgo=false,needsReview=form.critical.checked;
+  for (const field of $('steps').children) {
+    const step=stepData(field);
+    field.querySelector('.step-note').innerHTML=modelInfo(step,profiles);
+    needsReview ||= step.critical;
+    canUseErgo ||= step.category==='triage' && step.model===state.presets.triage.model && step.mode==='read' && !step.critical;
+  }
+  if (form.ergo) {
+    form.ergo.toggleAttribute('data-locked',!canUseErgo);
+    form.ergo.disabled=!canUseErgo;
+    if (!canUseErgo) form.ergo.checked=false;
+    $('ergo-help').textContent=canUseErgo?'Só após a confirmação de que as duas contas escolhidas atingiram a reserva.':'Disponível só em triagem de leitura com Luna, sem criticidade na etapa.';
+  }
+  $('review-hint').hidden=!needsReview;
+}
+function modelOptions(field,selection) {
+  const f=field.elements, category=f.category.value;
+  const p=state.presets[category];
+  const models=Object.entries(state.presets).filter(([key])=>key!=='review' && (key!=='triage' || category==='triage') && (category!=='strategy' || key==='strategy'));
+  f.model.innerHTML=models.map(([,m])=>option(m.model,modelName(m.model),selection?.model||p.model)).join('');
+  f.mode.querySelector('[value=write]').disabled=category==='triage';
+  if (category==='triage') f.mode.value='read';
+  effortOptions(field,selection?.effort);
+}
+function effortOptions(field,effort) {
+  const f=field.elements;
+  const model=f.model.value;
+  const levels=model===state.presets.review.model?['high']:['medium','high'];
+  const choice=effort||Object.values(state.presets).find(p=>p.model===model)?.effort;
+  f.effort.innerHTML=levels.map(level=>option(level,level==='medium'?'Médio':'Alto',choice)).join('');
+}
+function addStep(s={},focus=true) {
+  if ($('steps').children.length>=40) return showError('Máximo de 40 etapas por lote.');
+  const field=document.createElement('fieldset');
+  const category=s.category||(s.prefer==='claude'?'strategy':'routine');
+  field.className='stack';
+  field.innerHTML=`<div class="split"><strong></strong><button type="button" class="flat slim danger" data-click="remove">Remover</button></div>
+    <label class="field">Nome da etapa<input name="step" required maxlength="160" placeholder="Ex. Revisar testes" value="${html(s.title)}"></label>
+    <label class="field">Pedido<textarea name="prompt" required maxlength="16000" rows="3" placeholder="Descreva a entrega e os limites da tarefa.">${html(s.prompt)}</textarea></label>
+    <div class="double step-options">
+      <label class="field">Categoria<select name="category">${Object.entries(state.presets).filter(([key])=>key!=='review').map(([key,p])=>option(key,p.label,category)).join('')}</select></label>
+      <label class="field">Permissão<select name="mode">${option('read','Somente leitura',s.mode)}${option('write','Editar cópia isolada',s.mode)}</select></label>
+      <label class="field">Modelo<select name="model"></select></label>
+      <label class="field">Esforço<select name="effort"></select></label>
+      <label class="field">Carga<select name="load">${option('heavy','Exclusiva',s.load)}${option('light','Leve, testes dirigidos',s.load)}${option('split','Edição leve e testes externos obrigatórios',s.externalChecks?'split':s.load)}</select></label>
+      <label class="field">Aguardar lotes<input name="dependsOn" placeholder="IDs separados por vírgula" value="${html(s.dependsOn?.join(', '))}"></label>
+    </div>
+    <div class="step-note small" aria-live="polite"></div>
+    <label class="field">Critérios de aceitação<textarea name="criteria" rows="2" maxlength="6010" placeholder="Um por linha. Deixe em branco para usar o padrão da permissão.">${html(s.criteria?.join('\n'))}</textarea></label>
+    <label class="check"><input name="stepCritical" type="checkbox" ${s.critical?'checked':''}>Etapa crítica · exige revisão final pelo Opus</label>`;
+  $('steps').append(field);
+  modelOptions(field,s);
+  numberSteps();
+  if (focus) field.elements.step.focus();
+}
+function numberSteps() {
+  [...$('steps').children].forEach((el,i)=>{
+    el.querySelector('strong').textContent='Etapa '+(i+1);
+    el.setAttribute('aria-label','Etapa '+(i+1));
+    el.querySelector('button').hidden=$('steps').children.length===1;
+  });
+  refreshPlan();
+}
+$('form').addEventListener('change',event=>{
+  if (current?.type!=='draft') return;
+  const field=event.target.closest('fieldset');
+  if (field && event.target.name==='category') modelOptions(field);
+  if (field && event.target.name==='model') effortOptions(field);
+  refreshPlan();
+});
+function create(batch) {
+  const claude=state.accounts.find(a=>a.provider==='claude');
+  const steps=batch?.steps.filter(s=>s.category!=='review')||[{}];
+  openDialog({type:'draft',batch},batch?'Editar rascunho':'Novo lote',`
+    <label class="field">Nome do lote<input name="title" autofocus required maxlength="140" value="${html(batch?.title)}" placeholder="Ex. Revisão do aplicativo"></label>
+    <label class="field">Pasta do repositório Git<input name="project" required maxlength="4096" spellcheck="false" placeholder="/caminho/completo/do/projeto" value="${html(batch?.project)}" ${batch?'readonly':'list="recent"'}>
+    <datalist id="recent">${[...new Set(state.batches.map(b=>b.project))].map(p=>option(p,p)).join('')}</datalist></label>
+    <label class="field">Contexto compartilhado · opcional<textarea name="context" maxlength="12000" rows="2" placeholder="Fontes, restrições e exemplos aprovados. Evite dados sensíveis.">${html(batch?.context)}</textarea></label>
+    ${accountSelect('codex',batch?.codexProfile??'codex')}
+    ${accountSelect('claude',batch?.profile||claude?.id)}
+    <p class="small">A fila mantém as contas deste lote. Se faltar cota, ela aguarda a renovação, salvo nas triagens autorizadas para o Ergo.</p>
+    <label class="check"><input name="critical" type="checkbox" ${batch?.critical?'checked':''}><span><strong>Entrega crítica</strong> · exigir revisão final pelo Opus 5.5</span></label>
+    <div class="stack" id="steps"></div>
+    <button type="button" data-click="add">${icon('add')}Adicionar etapa</button>
+    <p id="review-hint" class="notice warn" hidden>A última etapa será uma revisão de leitura pelo Opus 5.5. A fila espera a renovação da cota se necessário.</p>
+    ${ergoAccess(batch?.ergo===true)}
+    <p class="muted">Confira as etapas no rascunho antes de aprovar a execução.</p>`,
+    closeBtn+submit('Salvar rascunho'));
+  for (const step of steps) addStep(step,false);
+  if (batch?.ergo && $('form').elements.ergo && !$('form').elements.ergo.disabled) $('form').elements.ergo.checked=true;
+}
+function settings() {
+  const e=state.ergo;
+  openDialog({type:'settings'},'Limites do Ergo',`
+    <label class="check"><input type="checkbox" name="enabled" ${e.enabled?'checked':''}><span>Permitir o uso do Ergo em lotes autorizados${state.hermes?' e nas conversas do Hermes':''}</span></label>
+    <div class="double">
+      <label class="field">Limite mensal em US$<input name="limit" type="number" min="0" step="0.01" value="${html(e.limit)}" required></label>
+      <label class="field">Limite por lote em US$<input name="batchLimit" type="number" min="0" step="0.01" value="${html(e.batchLimit)}" required></label>
+    </div>
+    <p class="muted">O teto mensal vale para o consumo bruto do Rodízio${state.hermes?' e do Hermes':''} e renova no primeiro dia do mês em UTC. O limite por lote só vale na fila.</p>
+    <p class="muted">O Rodízio reserva US$ 1,35 por chamada. Quando o Bedrock confirma o consumo, a diferença volta ao saldo. Uma resposta incerta mantém a reserva.</p>`,
+    closeBtn+submit('Salvar limites'));
+}
+function proofItems(label,items) {
+  if (!items?.length) return '';
+  return `<div><strong>${label}</strong><ul>${items.map(t=>`<li>${html(t)}</li>`).join('')}</ul></div>`;
+}
+function attempts(s) {
+  if (!s.log?.length) return '';
+  const verdicts={pass:'Aprovada',changes:'Correção necessária',limit:'Limite atingido',legacy:'Registro antigo',cancelled:'Cancelada',error:'Falha'};
+  return `<details><summary>Tentativas (${s.log.length})</summary><div class="stack">${s.log.map((a,i)=>`<div class="step-note">
+    <strong>${i+1}. ${html(names[a.agent]||a.agent)} · ${html(verdicts[a.verdict]||(a.endedAt?'Encerrada':'Em execução'))}</strong>
+    <small>${clock(a.at,true)} · ${a.endedAt?duration(a.endedAt-a.at):'Sem horário de fim'}</small>
+    ${a.profile?`<small>${html(a.profile)} · ${loadName(a.load)}${a.verdict==='protection'?' · Proteção do Fedora':''}</small>`:''}
+    <div>Solicitado · ${html(modelName(a.requestedModel)||'Sem registro')}${a.effort?' · '+html(effortName(a.effort)):''}</div>
+    <div>Confirmado · ${html(modelName(a.confirmedModel)||'Não informado pelo executor')}</div>
+    ${a.usage?`<div>Tokens · ${count(a.usage.input)} de entrada e ${count(a.usage.output)} de saída</div>`:'<p class="muted">Consumo sem medição.</p>'}
+    ${Number.isFinite(a.estimate)?`<div>Estimativa anterior · ${count(a.estimate)} tokens</div>`:''}
+    ${a.reason?`<p class="reason">${html(a.reason)}</p>`:''}
+    ${a.autoCorrection?'<span>Correção automática autorizada pela regra local.</span>':''}
+    ${a.verification?'<span>Conferência da cópia testada em leitura</span>':''}
+    ${a.failedValidation?externalTests(a.failedValidation,'Teste externo reprovado. É preciso corrigir e testar de novo.'):''}
+    ${a.validation?externalTests(a.validation,a.validationExpired?'Evidência vencida':'Evidência desta tentativa'):''}
+    ${a.dir?`<small>${html(a.dir)}</small>`:''}
+  </div>`).join('')}</div></details>`;
+}
+function stepDetails(s,index,draft,batch) {
+  const q=s.quality;
+  const review=s.category==='review';
+  const criteria=(s.criteria||[]).map((c,i)=>{
+    const check=q?.checks?.[i];
+    return `<li>${html(c)}${check?`<span class="proof ${check.ok?'':'issue'}">${check.ok?'Atendido':'Pendente'} · ${html(check.evidence)}</span>`:''}</li>`;
+  }).join('');
+  return `<div class="step stack ${review?'opus':''}">
+    <div class="split"><strong>${index+1}. ${html(s.title)}</strong>${draft?'':s.status==='needs_changes' && batch.evidenceWait?batchChip(batch):chip(s.status)}</div>
+    <div class="step-note">
+      ${s.model?`<strong>${html(modelName(s.model))} · esforço ${html(effortName(s.effort))}</strong>`:''}
+      <span class="muted">${html(state.presets[s.category]?.label||names[s.prefer])} · ${s.verification?'Conferir testes em leitura':s.mode==='write'?'Editar cópia isolada':'Somente leitura'}${s.critical?' · Crítica':''}</span>
+      <span class="small">Carga · ${loadName(s.load)}${s.externalChecks?' · Testes externos obrigatórios':''}${s.dependsOn?.length?' · Aguarda '+html(s.dependsOn.join(', ')):''}</span>
+      ${s.model && (draft||s.status==='pending')?`<div class="step-note small">${modelInfo(s,batch)}</div>`:''}
+    </div>
+    <details ${draft?'open':''}><summary>Pedido</summary><p>${html(s.prompt)}</p></details>
+    ${s.feedback?`<details open><summary>Correção solicitada</summary><p>${html(s.feedback)}</p></details>`:''}
+    ${s.previous?.agentSuggestion?`<details><summary>Orientação do agente</summary><p>${html(s.previous.agentSuggestion)}</p></details>`:''}
+    ${q?`<div class="row"><span class="pill ${q.pass?'ok':batch.evidenceWait?'warn':'bad'}">${q.pass?(review?'Aprovado pelo Opus':'Validação concluída'):batch.evidenceWait?'Aguardando validação externa':'Correção necessária'}</span></div>`:''}
+    ${q?.reason?`<p class="reason">${html(q.reason)}</p>`:''}
+    ${s.result?`<details ${review||s.status==='needs_changes'?'open':''}><summary>${review?'Parecer':'Resultado'}</summary><pre>${html(s.result)}</pre></details>`:''}
+    ${criteria?`<details ${draft||q?'open':''}><summary>Critérios de aceitação</summary><ol>${criteria}</ol></details>`:''}
+    ${proofItems('Pendências',q?.pending)}${proofItems('Verificações',q?.tests)}${proofItems('Decisões',q?.decisions)}${proofItems('Arquivos',q?.files)}
+    ${attempts(s)}
+    ${s.report?`<p class="wrap muted">Relatório · ${html(s.report)}</p>`:''}
+  </div>`;
+}
+function authTerms(b) {
+  const codexProfile=b.codexProfile??'codex';
+  const accounts=state.accounts.filter(a=>a.id===b.profile||a.id===codexProfile).map(a=>[a.id,a.email]);
+  return JSON.stringify([b.status,b.revision,b.correction,b.profile,codexProfile,b.identity,b.codexIdentity,b.ergo,b.title,b.context,b.critical,b.steps,b.project,b.base,accounts,state.ergo.enabled,state.ergo.limit,state.ergo.batchLimit]);
+}
+function externalTests(v,title='Testes externos') {
+  // A proof the queue produced itself (by:'rodizio') has the tests it ran, with no commit, tree or file count.
+  const own=v.by==='rodizio';
+  const tests=v.tests||[];
+  return `<div class="step stack">
+    <div class="split"><strong>${own?'Testes rodados pelo Rodízio':title} · tentativa ${v.attempt}</strong>${own?'':`<span class="pill">${v.files} arquivos conferidos</span>`}</div>
+    <p>${own?'O Rodízio rodou as verificações declaradas da etapa nesta cópia.':`O Rodízio comparou a cópia com o commit <strong>${html(v.commit.slice(0,12))}</strong>. Os resultados foram informados pelo agente.`}</p>
+    ${proofItems('Limites da validação',v.limitations)}
+    <details><summary>Ver resultados (${tests.length}) e identificação</summary>
+      ${proofItems(own?'Testes rodados':'Testes informados',tests)}
+      <p class="wrap muted">${own?'':`Commit · ${html(v.commit)}<br>Árvore · ${html(v.tree)}<br>`}SHA256 do relatório · ${html(v.reportSha256)}</p>
+    </details>
+  </div>`;
+}
+function correction(b) {
+  const stopped=b.steps.findIndex(s=>s.status!=='done');
+  const draft=b.correction;
+  const options=b.steps.slice(0,stopped+1).map((s,i)=>option(s.id,`${i+1}. ${s.title}`,draft.stepId)).join('');
+  return `<h3>${draft.revision?'Correção preparada pelo agente':'Correção sugerida pela fila'}</h3>
+    ${stopped===0?`<div class="step-note wrap"><span class="muted">Retomar na etapa 1</span><strong>${html(b.steps[0].title)}</strong>
+      <input type="hidden" name="stepId" value="${html(draft.stepId)}"></div>`:
+      `<label class="field">Retomar a partir da etapa<select name="stepId" required>${options}</select></label>`}
+    <label class="field">Instruções de correção<textarea name="feedback" rows="5" maxlength="4000" required>${html(draft.feedback)}</textarea></label>
+    ${draft.validation?externalTests(draft.validation):'<p class="muted">Sem testes externos anexados.</p>'}
+    <p class="muted">Ao aprovar, você repete a etapa escolhida e as seguintes com os mesmos modelos e permissões. ${draft.validation?'Se a cópia mudar, os testes perdem a validade.':'Para corrigir arquivos, escolha uma etapa de edição.'}</p>`;
+}
+function humanSummary(b) {
+  if (b.version!==3 || b.status!=='done') return '';
+  const f=b.feedback;
+  if (!f) return `<p class="muted">Como foi a entrega? Registre o retrabalho e as omissões para acompanhar os resultados em Qualidade.</p>`;
+  const ref=state.references?.find(r=>r.id===f.referenceId);
+  return `<div class="step stack"><h3>Sua avaliação</h3><dl>
+    <div><dt>Aceito de primeira</dt><dd>${f.firstPass?'Sim':'Não'}</dd></div>
+    <div><dt>Tempo de retrabalho</dt><dd>${count(f.minutes)} min</dd></div>
+    <div><dt>Omissões identificadas</dt><dd>${count(f.omissions)}</dd></div>
+    ${f.referenceId?`<div><dt>Referência</dt><dd>${html(ref?.title||f.referenceId)}</dd></div>`:''}
+    </dl>${proofItems('Critérios de referência',ref?.criteria)}</div>`;
+}
+function evaluateBatch(batch) {
+  const references=state.references||[];
+  openDialog({type:'rating',batch},'Avaliar entrega',`
+    <h3 class="wrap">${html(batch.title)}</h3>
+    ${references.length?`<label class="field">Caso de referência · opcional<select name="referenceId">
+      <option value="">Sem referência</option>${references.map(r=>option(r.id,r.title)).join('')}</select></label>
+      <div id="reference-criteria" class="step" aria-live="polite" hidden></div>`:''}
+    <label class="field">Você aceitou a entrega de primeira?<select required name="firstPass">
+      <option value="">Selecione uma resposta</option><option value="yes">Sim</option><option value="no">Não</option></select></label>
+    <div class="double"><label class="field">Minutos de retrabalho<input name="minutes" type="number" min="0" max="10080" step="1" required></label>
+    <label class="field">Omissões identificadas<input name="omissions" type="number" min="0" max="999" step="1" required></label></div>
+    <p class="small">Sua avaliação compõe as métricas da aba Qualidade. Informe zero se não houve retrabalho ou omissões.</p>`,
+    '<button type="button" data-click="back">Voltar</button>'+submit('Salvar avaliação'));
+  $('form').elements.referenceId?.addEventListener('change',event=>{
+    const ref=references.find(r=>r.id===event.target.value);
+    $('reference-criteria').hidden=!ref;
+    $('reference-criteria').innerHTML=proofItems('Critérios de referência',ref?.criteria);
+  });
+}
+function openBatch(b) {
+  if (!b) return notify('Este lote não está mais disponível.');
+  const draft=b.status==='draft';
+  const codexProfile=b.codexProfile??'codex';
+  const claude=slotAccounts(false).find(a=>a.id===b.profile);
+  const codex=slotAccounts(true).find(a=>a.id===codexProfile);
+  const gcp=usesGcp(b);
+  const blocked=b.version!==3?'Plano antigo. Edite e salve o rascunho para escolher modelos e critérios.':
+    !claude||!codex?'Uma das contas deste lote está ausente. Edite o rascunho para escolher outra conta.':
+    b.codexIdentity&&b.codexIdentity!==codex.email?'O e-mail da conta GPT mudou. Edite e salve o rascunho para confirmar a conta.':
+    b.ergo&&!state.ergo.enabled?'Ergo desligado. Edite o plano para remover a autorização.':'';
+  const identity=(account,id,email)=>html((account?accountName(account):id)+' · '+
+    (draft?account?.email||'E-mail sem confirmação':email||'E-mail sem registro'));
+  const cancel=`<button type="button" class="danger" data-click="cancel">${draft?'Descartar':'Cancelar lote'}</button>`;
+  const edit='<button type="button" data-click="edit">Editar rascunho</button>';
+  const fix=b.status==='needs_changes' && !b.evidenceWait;
+  const rate=b.version===3 && b.status==='done' && !b.feedback ? '<button type="button" class="primary" data-click="evaluate">Avaliar entrega</button>' : '';
+  openDialog({type:'batch',batch:b,terms:authTerms(b)},b.title,`
+    <div class="split">${batchChip(b)}<span class="small">${clock(b.createdAt,true)}</span></div>
+    <div class="wrap"><strong>${html(b.project)}</strong><p class="muted">Lote ${html(b.id)} · Base ${html(b.base?.slice(0,12))}</p></div>
+    ${b.dir?`<div class="wrap muted">Cópia de trabalho<pre>${html(b.dir)}</pre></div>`:''}
+    ${b.evidenceWait || b.reason?`<p class="notice ${done(b)?'':'warn'}">${html(b.evidenceWait || b.reason)}</p>`:''}
+    ${b.autoApprovedAt?`<p class="muted">Lote aprovado automaticamente em ${clock(b.autoApprovedAt,true)}.</p>`:''}
+    ${b.validation?externalTests(b.validation,'Testes anexados à retomada'):''}
+    ${draft?`<p class="muted">Confira as etapas em ordem. A cópia inclui apenas o último commit do projeto. Alterações pendentes ficam de fora.</p>`:''}
+    ${draft&&blocked?`<p class="notice warn">${blocked}</p>`:''}
+    ${b.critical?`<p class="notice ${b.status==='done'?'ok':'warn'}">${icon('shield')} Entrega crítica · ${b.status==='done'?'Aprovada pelo Opus 5.5.':'A conclusão exige aprovação do Opus 5.5. Se faltar cota, a fila aguarda.'}</p>`:''}
+    <div class="step-note muted wrap"><span>${identity(codex,codexProfile,b.codexIdentity)}</span>
+      <span>${identity(claude,b.profile,b.identity)}</span>
+      <span>Ergo · ${b.ergo?`Só em triagem elegível após o limite das assinaturas. Até ${money(state.ergo.batchLimit)} no lote e ${money(state.ergo.limit)} no mês.`:'Desligado neste lote'}</span>
+      ${gcp?'<span>Google Cloud · cobra pelo teto mensal da conta. Com o teto esgotado, a etapa espera, sem passar para outra conta.</span>':''}</div>
+    ${draft?'':`<dl>${billRow('Gasto no lote',b.spent)}${billRow('Reservado',b.reserved)}${gcp||b.gcp?billRow('Google Cloud no lote',b.gcp?.spent??0)+billRow('Reservado no Google Cloud',b.gcp?.reserved??0):''}</dl>`}
+    ${b.context?`<details ${draft?'open':''}><summary>Contexto compartilhado</summary><p>${html(b.context)}</p></details>`:''}
+    ${fix?correction(b):''}
+    ${b.steps.map((s,i)=>stepDetails(s,i,draft,b)).join('')}
+    ${humanSummary(b)}`,
+    (done(b)?closeBtn+rate:cancel)+(draft?edit+(blocked?'':submit('Aprovar lote')):fix?submit('Aprovar correção'):b.status==='paused'?submit('Retomar lote'):''));
+}
+$('form').addEventListener('submit',event=>{
+  event.preventDefault();
+  if (pending||!online||!current) return;
+  const data=new FormData(event.currentTarget);
+  const profile=data.get('profile'), ergo=data.has('ergo');
+  if (current.type==='rating') {
+    const {id}=current.batch;
+    const batch=state.batches.find(b=>b.id===id);
+    if (batch?.status!=='done'||batch.feedback) return showError('A avaliação deste lote mudou. Reabra os detalhes.');
+    const ref=data.get('referenceId');
+    return act('feedback',{id,firstPass:data.get('firstPass')==='yes',minutes:Number(data.get('minutes')),omissions:Number(data.get('omissions')),
+      ...(ref?{referenceId:ref}:{})},'Avaliação registrada em Qualidade');
+  }
+  if (current.type==='login') {
+    const {provider}=current;
+    const alias=String(profile||'').trim();
+    if (!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(alias)||['principal','codex','ergo'].includes(alias))
+      return showError('Use até 40 caracteres, começando por letra minúscula ou número. Principal, codex e ergo são reservados.');
+    return act('login',{provider,profile:alias},'Conclua o login do '+names[provider]+' e atualize as cotas.');
+  }
+  if (current.type==='draft') {
+    const batch=current.batch;
+    const codexProfile=data.get('codexProfile');
+    if (!slotAccounts(true).some(a=>a.id===codexProfile)) return showError('Conta GPT indisponível. Reabra o rascunho e confira a conta.');
+    const steps=[...$('steps').children].map(stepData);
+    const critical=data.has('critical');
+    if (steps.length>=40 && (critical||steps.some(s=>s.critical))) return showError('Deixe uma das 40 etapas disponível para a revisão do Opus.');
+    if (steps.some(s=>s.criteria?.length>10||s.criteria?.some(c=>c.length>600))) return showError('Use até dez critérios por etapa e 600 caracteres por critério.');
+    return act(batch?'revise':'draft',{id:batch?.id,revision:batch?.revision,title:data.get('title').trim(),
+      project:data.get('project').trim(),context:data.get('context').trim(),profile,codexProfile,critical,ergo,steps});
+  }
+  if (current.type==='gcp') {
+    const alias=String(data.get('alias')||'').trim(), project=String(data.get('project')||'').trim();
+    const region=String(data.get('region')||'').trim()||'global', model=data.get('model'), limit=Number(data.get('limit'));
+    const credentials=String(data.get('credentials')||'').trim();
+    if (!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(alias)) return showError('Use até 40 caracteres no apelido, começando por letra minúscula ou número.');
+    if (!Number.isFinite(limit)||limit<0) return showError('Informe o teto mensal em dólares.');
+    if (confirm(`Conta gcp:${alias} com ${modelName(model)} no projeto ${project} (${region}), teto de ${money(limit)} por mês. A cobrança sai na fatura do projeto. Salvar?`))
+      return act('gcp-account',{alias,project,region,model,limit,credentials},'Conta do Google Cloud salva');
+    return;
+  }
+  if (current.type==='settings') {
+    const enabled=data.has('enabled'),limit=Number(data.get('limit')),batchLimit=Number(data.get('batchLimit'));
+    if (confirm(`Ergo ${enabled?'ativo':'desligado'} com teto de ${money(limit)} por mês e ${money(batchLimit)} por lote. Aplicar à fila${state.hermes?' e às conversas do Hermes':''}?`))
+      return act('settings',{enabled,limit,batchLimit},'Limites atualizados');
+  }
+  if (current.type==='batch') {
+    const {id,status,revision}=current.batch;
+    const latest=state.batches.find(b=>b.id===id);
+    if (!latest||current.terms!==authTerms(latest)) return showError('O lote, as contas ou os limites mudaram. Reabra e confira antes de liberar.');
+    if (status==='draft' && latest.version===3 && (!latest.ergo||state.ergo.enabled))
+      return act('approve',{id,revision,profile:latest.profile,codexProfile:latest.codexProfile??'codex',ergo:latest.ergo,preferences:latest.steps.map(s=>s.prefer)},'Lote aprovado');
+    if (status==='needs_changes' && !latest.evidenceWait) return act('correct',{id,revision,correctionRevision:current.batch.correction?.revision,stepId:data.get('stepId'),feedback:data.get('feedback').trim()},'Correção aprovada');
+    if (status==='paused' && confirm('Você conferiu os arquivos e o resultado parcial? A próxima tentativa usará o estado atual da cópia.'))
+      return act('retry',{id},'Retomada autorizada');
+  }
+});
+function showTab(key) {
+  tab=key;
+  document.querySelectorAll('nav button').forEach(btn=>{
+    if (btn.dataset.tab===key) btn.setAttribute('aria-current','page');
+    else btn.removeAttribute('aria-current');
+  });
+  document.querySelector('h1').textContent={home:'Visão geral',queue:'Fila de trabalho',activity:'Histórico',quality:'Qualidade'}[key];
+  if (state) render();
+  window.scrollTo(0,0);
+}
+document.addEventListener('click',event=>{
+  const btn=event.target.closest('button');
+  if (!btn || btn.disabled) return;
+  if (btn.dataset.tab) return showTab(btn.dataset.tab);
+  if (btn.dataset.batch) return openBatch(state.batches.find(b=>b.id===btn.dataset.batch));
+  switch(btn.dataset.click) {
+    case 'theme':
+      useTheme(theme!=='dark');
+      try { localStorage.setItem('fila.tema',theme); } catch {}
+      break;
+    case 'refresh': return act('refresh',{},'Consulta de cotas solicitada');
+    case 'toggle': return act(state.paused?'resume':'pause');
+    case 'parallel': return act('parallel',{mode:state.resources.mode==='serial'?'automatico':'serial'});
+    case 'create': return create();
+    case 'edit': return create(current.batch);
+    case 'evaluate': return evaluateBatch(current.batch);
+    case 'back': return openBatch(state.batches.find(b=>b.id===current.batch.id));
+    case 'login': {
+      const provider=btn.dataset.provider;
+      const gpt=provider==='codex';
+      return openDialog({type:'login',provider},gpt?'Adicionar conta GPT':'Adicionar conta Claude',`
+        <label class="field">Apelido do perfil<input name="profile" required autofocus maxlength="40" placeholder="Ex. trabalho" autocapitalize="none" autocomplete="off" spellcheck="false"></label>
+        <p class="muted">Use letras minúsculas sem acento, números, hífen ou sublinhado. O perfil tem sua própria pasta e preserva o login principal.</p>
+        <p>O terminal vai iniciar o login oficial do ${names[provider]}. ${gpt?'Abra o link em uma janela privada e confira o e-mail da conta GPT antes de autorizar. ':''}Depois, atualize as cotas no painel.</p>
+        ${gpt?'<p class="muted">Selecione a conta ao criar ou editar um lote. A segunda conta só participa da distribuição nos projetos autorizados.</p>':''}
+        <details><summary>Conectar diretamente pelo terminal</summary>
+          <p class="muted">Substitua APELIDO pelo nome do perfil.</p>
+          <pre>rodizio contas ${gpt?'adicionar-gpt':'adicionar'} APELIDO</pre>
+        </details>`,closeBtn+submit('Conectar conta'));
+    }
+    case 'close': return modal.close();
+    case 'gcp': return gcpDialog(state.accounts.find(a=>a.provider==='gcp'&&a.id===btn.dataset.account));
+    case 'settings': return settings();
+    case 'add': return addStep();
+    case 'remove':
+      btn.closest('fieldset').remove();
+      return numberSteps();
+    case 'cancel':
+      if (confirm(current.batch.status==='draft'?'Descartar este rascunho?':'Cancelar o lote e preservar a cópia e os relatórios?'))
+        return act('cancel',{id:current.batch.id},'Lote cancelado');
+  }
+});
+modal.addEventListener('close',()=>{
+  if (modal.open) return;
+  if (current?.type==='batch' && page.searchParams.has('lote')) {
+    page.searchParams.delete('lote');
+    history.replaceState(null,'',page);
+  }
+  current=null;
+});
+$('series').addEventListener('change',showHistory);
+$('filter').addEventListener('change',render);
+async function poll() {
+  if (!pending && !document.hidden) await load();
+  setTimeout(poll,5000);
+}
+document.addEventListener('visibilitychange',()=>{ if (!document.hidden&&!pending) load(); });
+poll();
+</script>
+</body>
+</html>
