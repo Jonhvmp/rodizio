@@ -8,6 +8,7 @@ import { login, loginCodex } from './meters.mjs';
 import { prepareTelegram, telegramConfig } from './telegram.mjs';
 import { configureAutonomy } from './autonomy.mjs';
 import { machineLimits, machineRanges, setMachineLimit } from './resources.mjs';
+import { names, stoppedNote } from './schedule.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const home = path.join(os.homedir(), '.rodizio-fila');
@@ -162,6 +163,20 @@ async function agentAction(cmd, args) {
     ' Situação: ' + after?.status + '.');
 }
 
+// The app starts this over stdio. Port and token come from panel.json on every message, never from the app's config.
+async function mcpBridge() {
+  const { ponte } = await import('./mcp.mjs');
+  await ponte({ entrada: process.stdin, saida: process.stdout, chamar: async msg => {
+    const { port, token } = config();
+    const response = await fetch('http://127.0.0.1:' + port + '/mcp', { method: 'POST', redirect: 'error',
+      signal: AbortSignal.timeout(30000), headers: { 'X-Rodizio-Token': token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(msg) });
+    if (response.status === 202) return;
+    if (!response.ok) throw new Error('O serviço respondeu ' + response.status + '.');
+    return response.json();
+  } });
+}
+
 function openPanel(lote) {
   const { port, token } = config();
   const url = 'http://127.0.0.1:' + port + '/' + (lote ? '?lote=' + encodeURIComponent(lote) : '') + '#t=' + token;
@@ -184,8 +199,29 @@ export async function main(args) {
   const [version, minor] = process.versions.node.split('.').map(Number);
   if (version < 22 || (version === 22 && minor < 13)) throw new Error('Use Node 22.13 ou superior.');
   const [cmd = 'status', sub, value] = args;
+  if (cmd === 'mcp') return mcpBridge();
   if (cmd === 'instalar') return install();
   if (cmd === 'fila' && Object.hasOwn(machineRanges, sub ?? '')) return machineCommand(sub, value);
+  if (cmd === 'fila' && sub === 'opus') {
+    const json = args.includes('--json');
+    const ids = args.slice(2).filter(arg => arg !== '--json');
+    if (ids.includes('desligar') && ids.length > 1) throw new Error('Use rodizio fila opus [CONTA...|desligar] [--json].');
+    if (ids.length) await api({ action:'opus', secondary:ids[0] === 'desligar' ? null : ids });
+    const { resources:r } = await api();
+    const bound = r?.opus ?? [], stopped = Object.keys(r?.opusBlocked ?? {});
+    if (json) return console.log(JSON.stringify({ opus:bound.length ? bound : null, blocked:r?.opusBlocked ?? null }));
+    const working = bound.filter(id => !stopped.includes(id));
+    const hint = !stopped.length ? '' : ' ' + r.opusBlocked[stopped[0]] + ' Volte o login. Se a troca foi de propósito, ligue ' +
+      (bound.length === 1 ? 'a conta' : 'as contas') + ' de novo.';
+    console.log(!bound.length ? 'Opus 5.5 só na conta Claude de cada lote.'
+      : !working.length ? 'Opus 5.5 ligado ' + (bound.length === 1 ? 'à conta ' : 'às contas ') + names(bound) + ', mas parado.' + hint +
+        ' Se foi na principal, rode também rodizio autonomia ativar com as raízes que rodizio autonomia mostra.' +
+        ' Esse ativar volta as correções ao padrão.'
+      : 'Opus 5.5 também ' + (working.length === 1 ? 'na conta ' + working[0] : 'nas contas ' + names(working) + ', nessa ordem,') +
+        ' quando a principal não está disponível ou já roda outra etapa, nos lotes da autonomia.' +
+        (stopped.length ? ' ' + stoppedNote(stopped) : '') + hint);
+    return;
+  }
   if (cmd === 'hermes' || cmd === 'telegram') {
     const { hermesSetting, prepareHermes, removeHermes, probeHermes } = await import('./hermes.mjs');
     if (!sub || sub === 'status') {
@@ -252,9 +288,10 @@ export async function main(args) {
     console.log('rodizio cancelar ID [--json] | rodizio tarefa cancelar ID [--json]');
     console.log('rodizio entregar ID [--json] · cria o branch local rodizio/ID de um lote concluído, sem checkout nem push');
     console.log('rodizio revisar ID --motivo "texto" [--json] · refaz só a revisão final parada · rodizio retomar ID [--json] · retoma o lote pausado pela queda da unidade');
+    console.log('rodizio mcp · servidor MCP do chat do app do Claude: lista o que espera você e pergunta no cartão do app antes de aprovar');
     console.log('rodizio recursos [--json]\nrodizio paralelismo status | serial | automatico [--segunda codex:APELIDO] | classificar arquivo.json|-');
     console.log((await import('./gcp-cli.mjs')).GCP_HELP);
-    console.log('rodizio status | painel | contas [adicionar APELIDO | adicionar-gpt APELIDO] | atualizar | fila [pausar|continuar|memoria [4-16]|temperatura [70-92]|disco [5-50]] | lote arquivo.json|- | correcao ID arquivo.json|- | tarefa detalhes ID | gastos [--mes] | hermes [status|instalar|remover] | telegram [status|ativar|desativar] | doctor | instalar | desinstalar\nrodizio autonomia [status | ativar PROJETO... [--lote ID] | desativar]\nAcrescente --json às consultas. Use --manual em lote ou correcao para exigir conferência no painel.');
+    console.log('rodizio status | painel | contas [adicionar APELIDO | adicionar-gpt APELIDO] | atualizar | fila [pausar|continuar|memoria [4-16]|temperatura [70-92]|disco [5-50]|opus [CONTA...|desligar]] | lote arquivo.json|- | correcao ID arquivo.json|- | tarefa detalhes ID | gastos [--mes] | hermes [status|instalar|remover] | telegram [status|ativar|desativar] | doctor | instalar | desinstalar\nrodizio autonomia [status | ativar PROJETO... [--lote ID] | desativar]\nAcrescente --json às consultas. Use --manual em lote ou correcao para exigir conferência no painel.');
     return;
   }
   if (cmd === 'contas' && ['adicionar-gcp', 'remover-gcp'].includes(sub)) {
