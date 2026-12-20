@@ -8,6 +8,7 @@ import { login, loginCodex } from './meters.mjs';
 import { prepareTelegram, telegramConfig } from './telegram.mjs';
 import { configureAutonomy } from './autonomy.mjs';
 import { machineLimits, machineRanges, setMachineLimit } from './resources.mjs';
+import { names, stoppedNote } from './schedule.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const home = path.join(os.homedir(), '.rodizio-fila');
@@ -186,6 +187,26 @@ export async function main(args) {
   const [cmd = 'status', sub, value] = args;
   if (cmd === 'instalar') return install();
   if (cmd === 'fila' && Object.hasOwn(machineRanges, sub ?? '')) return machineCommand(sub, value);
+  if (cmd === 'fila' && sub === 'opus') {
+    const json = args.includes('--json');
+    const ids = args.slice(2).filter(arg => arg !== '--json');
+    if (ids.includes('desligar') && ids.length > 1) throw new Error('Use rodizio fila opus [CONTA...|desligar] [--json].');
+    if (ids.length) await api({ action:'opus', secondary:ids[0] === 'desligar' ? null : ids });
+    const { resources:r } = await api();
+    const bound = r?.opus ?? [], stopped = Object.keys(r?.opusBlocked ?? {});
+    if (json) return console.log(JSON.stringify({ opus:bound.length ? bound : null, blocked:r?.opusBlocked ?? null }));
+    const working = bound.filter(id => !stopped.includes(id));
+    const hint = !stopped.length ? '' : ' ' + r.opusBlocked[stopped[0]] + ' Volte o login. Se a troca foi de propósito, ligue ' +
+      (bound.length === 1 ? 'a conta' : 'as contas') + ' de novo.';
+    console.log(!bound.length ? 'Opus 5.5 só na conta Claude de cada lote.'
+      : !working.length ? 'Opus 5.5 ligado ' + (bound.length === 1 ? 'à conta ' : 'às contas ') + names(bound) + ', mas parado.' + hint +
+        ' Se foi na principal, rode também rodizio autonomia ativar com as raízes que rodizio autonomia mostra.' +
+        ' Esse ativar volta as correções ao padrão.'
+      : 'Opus 5.5 também ' + (working.length === 1 ? 'na conta ' + working[0] : 'nas contas ' + names(working) + ', nessa ordem,') +
+        ' quando a principal não está disponível ou já roda outra etapa, nos lotes da autonomia.' +
+        (stopped.length ? ' ' + stoppedNote(stopped) : '') + hint);
+    return;
+  }
   if (cmd === 'hermes' || cmd === 'telegram') {
     const { hermesSetting, prepareHermes, removeHermes, probeHermes } = await import('./hermes.mjs');
     if (!sub || sub === 'status') {
@@ -254,7 +275,7 @@ export async function main(args) {
     console.log('rodizio revisar ID --motivo "texto" [--json] · refaz só a revisão final parada · rodizio retomar ID [--json] · retoma o lote pausado pela queda da unidade');
     console.log('rodizio recursos [--json]\nrodizio paralelismo status | serial | automatico [--segunda codex:APELIDO] | classificar arquivo.json|-');
     console.log((await import('./gcp-cli.mjs')).GCP_HELP);
-    console.log('rodizio status | painel | contas [adicionar APELIDO | adicionar-gpt APELIDO] | atualizar | fila [pausar|continuar|memoria [4-16]|temperatura [70-92]|disco [5-50]] | lote arquivo.json|- | correcao ID arquivo.json|- | tarefa detalhes ID | gastos [--mes] | hermes [status|instalar|remover] | telegram [status|ativar|desativar] | doctor | instalar | desinstalar\nrodizio autonomia [status | ativar PROJETO... [--lote ID] | desativar]\nAcrescente --json às consultas. Use --manual em lote ou correcao para exigir conferência no painel.');
+    console.log('rodizio status | painel | contas [adicionar APELIDO | adicionar-gpt APELIDO] | atualizar | fila [pausar|continuar|memoria [4-16]|temperatura [70-92]|disco [5-50]|opus [CONTA...|desligar]] | lote arquivo.json|- | correcao ID arquivo.json|- | tarefa detalhes ID | gastos [--mes] | hermes [status|instalar|remover] | telegram [status|ativar|desativar] | doctor | instalar | desinstalar\nrodizio autonomia [status | ativar PROJETO... [--lote ID] | desativar]\nAcrescente --json às consultas. Use --manual em lote ou correcao para exigir conferência no painel.');
     return;
   }
   if (cmd === 'contas' && ['adicionar-gcp', 'remover-gcp'].includes(sub)) {

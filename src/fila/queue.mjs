@@ -10,7 +10,8 @@ import { execute as launchBox } from './workers.mjs';
 import { dispatch, selectedCodex, plan, presets, performance, allowsErgo, loadOf, gcpModel, usesGcp } from './plan.mjs';
 import { writeJsonAtomic } from '../util.mjs';
 import { projectBase, checkout, inspect, repositoryKey, deliver } from './workspace.mjs';
-import { bindPool, chooseAccount, checkDependencies, classify, conflict } from './schedule.mjs';
+import { bindOpusList, bindPool, chooseAccount, checkDependencies, classify, conflict, names, opusBlocked, opusPools }
+  from './schedule.mjs';
 import { checkCopy, prepareCorrection, previousResult, suggestion } from './correction.mjs';
 import { autonomySummary, eligible, mayRetry, automaticCorrection, historicalProof } from './autonomy.mjs';
 
@@ -140,6 +141,10 @@ export class Queue {
 
   resources() {
     const { parallel, pool, paused, batches } = this.data;
+    const pools = opusPools(this.data);
+    // Each view lists the profile folders on disk, so one reading serves every bound account.
+    const accounts = pools.length ? this.meters.view() : [];
+    const stopped = Object.fromEntries(pools.map(p => [p.id, opusBlocked(accounts, p)]).filter(([, why]) => why));
     const jobs = [...this.jobs.values()];
     const telemetry = this.governor?.view();
     // The same live admission decision drives the panel and the CLI, even between ticks.
@@ -153,7 +158,8 @@ export class Queue {
         ({ id:b.id, title:s.title, at, endedAt, profile, load, verdict, peak }))))
       .sort((a,b) => b.endedAt - a.endedAt).slice(0,8);
     return { ...telemetry, mode:parallel ? 'automatico' : 'serial', limit:this.limit,
-      paused, secondary:pool?.id, recent,
+      paused, secondary:pool?.id, opus:pools.length ? pools.map(p => p.id) : undefined,
+      opusBlocked:Object.keys(stopped).length ? stopped : undefined, recent,
       active:jobs.map(({batch,step,load,at,host,profile,metrics}) => ({
         id:batch.id, title:batch.title, step:step.title, model:step.model, profile, load, at, unit:host?.name, metrics,
       })) };
@@ -409,6 +415,19 @@ references() {
 
   action(input, local = false) {
     const { action, id } = input;
+    if (action === 'opus') {
+      if (!local) throw new Error('Ligue a segunda conta do Opus pelo comando local.');
+      if (input.secondary === null) {
+        delete this.data.opusPool;
+        this.event('Opus 5.5 só na conta Claude de cada lote.');
+        return;
+      }
+      const ids = [].concat(input.secondary);
+      this.data.opusPool = bindOpusList(this.meters.view(), ids);
+      this.event('Opus 5.5 também ' + (ids.length === 1 ? 'na conta ' + ids[0] : 'nas contas ' + names(ids) + ', nessa ordem,') +
+        ' quando a principal não está disponível ou já roda outra etapa.');
+      return;
+    }
     if (action === 'parallel') {
       if (!['automatico','serial'].includes(input.mode)) throw new Error('Modo inválido.');
       if (input.secondary !== undefined) {
@@ -792,7 +811,8 @@ references() {
       attempt.dir = out;
       this.save();
       const effective = agent === 'codex' && profile !== batch.codexProfile
-        ? { ...batch, codexProfile:profile, codexIdentity:job.identity } : batch;
+        ? { ...batch, codexProfile:profile, codexIdentity:job.identity }
+        : agent === 'claude' && profile !== batch.profile ? { ...batch, profile, identity:job.identity } : batch;
       const task = job.verification ? { ...step, mode:'read', verification:true, load:'light' } : step;
       const codexHome = batch.version === 3 && step.mode === 'write' && step.checks?.length && !job.verification &&
         agent !== 'claude' ? out + '-codex' : undefined;
