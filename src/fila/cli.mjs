@@ -163,6 +163,20 @@ async function agentAction(cmd, args) {
     ' Situação: ' + after?.status + '.');
 }
 
+// The app starts this over stdio. Port and token come from panel.json on every message, never from the app's config.
+async function mcpBridge() {
+  const { ponte } = await import('./mcp.mjs');
+  await ponte({ entrada: process.stdin, saida: process.stdout, chamar: async msg => {
+    const { port, token } = config();
+    const response = await fetch('http://127.0.0.1:' + port + '/mcp', { method: 'POST', redirect: 'error',
+      signal: AbortSignal.timeout(30000), headers: { 'X-Rodizio-Token': token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(msg) });
+    if (response.status === 202) return;
+    if (!response.ok) throw new Error('O serviço respondeu ' + response.status + '.');
+    return response.json();
+  } });
+}
+
 function openPanel(lote) {
   const { port, token } = config();
   const url = 'http://127.0.0.1:' + port + '/' + (lote ? '?lote=' + encodeURIComponent(lote) : '') + '#t=' + token;
@@ -185,6 +199,7 @@ export async function main(args) {
   const [version, minor] = process.versions.node.split('.').map(Number);
   if (version < 22 || (version === 22 && minor < 13)) throw new Error('Use Node 22.13 ou superior.');
   const [cmd = 'status', sub, value] = args;
+  if (cmd === 'mcp') return mcpBridge();
   if (cmd === 'instalar') return install();
   if (cmd === 'fila' && Object.hasOwn(machineRanges, sub ?? '')) return machineCommand(sub, value);
   if (cmd === 'fila' && sub === 'opus') {
@@ -273,6 +288,7 @@ export async function main(args) {
     console.log('rodizio cancelar ID [--json] | rodizio tarefa cancelar ID [--json]');
     console.log('rodizio entregar ID [--json] · cria o branch local rodizio/ID de um lote concluído, sem checkout nem push');
     console.log('rodizio revisar ID --motivo "texto" [--json] · refaz só a revisão final parada · rodizio retomar ID [--json] · retoma o lote pausado pela queda da unidade');
+    console.log('rodizio mcp · servidor MCP do chat do app do Claude: lista o que espera você e pergunta no cartão do app antes de aprovar');
     console.log('rodizio recursos [--json]\nrodizio paralelismo status | serial | automatico [--segunda codex:APELIDO] | classificar arquivo.json|-');
     console.log((await import('./gcp-cli.mjs')).GCP_HELP);
     console.log('rodizio status | painel | contas [adicionar APELIDO | adicionar-gpt APELIDO] | atualizar | fila [pausar|continuar|memoria [4-16]|temperatura [70-92]|disco [5-50]|opus [CONTA...|desligar]] | lote arquivo.json|- | correcao ID arquivo.json|- | tarefa detalhes ID | gastos [--mes] | hermes [status|instalar|remover] | telegram [status|ativar|desativar] | doctor | instalar | desinstalar\nrodizio autonomia [status | ativar PROJETO... [--lote ID] | desativar]\nAcrescente --json às consultas. Use --manual em lote ou correcao para exigir conferência no painel.');

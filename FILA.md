@@ -181,6 +181,25 @@ Duas ações dispensam o clique do dono, porque nenhuma delas edita a cópia. El
 
 Cada ação fica registrada com hora, lote e motivo, e a fila guarda as 20 mais recentes. Os dois comandos aceitam `--json`.
 
+### Aprovar pelo chat do app do Claude
+
+`rodizio mcp` é um servidor MCP local que o Claude Code inicia. Ele dá ao agente duas ferramentas:
+
+- `rodizio_pendencias` lista o que espera o seu clique (lote novo, correção e pausa por outro motivo que não a queda da unidade), o que fica com o agente (correção que espera testes externos, correção só da revisão final em leitura e pausa da unidade) e o que o agente fez sozinho nas últimas 24 horas (revisão refeita e lote retomado). Ela não muda nada.
+- `rodizio_aprovar` recebe um item dessa lista, e o próprio Rodízio faz a pergunta no cartão do app: nome do lote, etapas e, na correção, a instrução. A caixa vem desmarcada. O lote anda quando você marca a caixa e confirma.
+
+Antes de perguntar, o Rodízio confere, campo por campo, se o item que o agente mandou é o que a fila mostra agora. Depois do clique, confere de novo: se o lote mudou com a pergunta aberta, nada é aprovado. O pedido à fila sai do estado do lote, como no painel, e o evento do lote registra "Aprovado por você no chat".
+
+O app do Claude mostra a pergunta à pessoa que está no turno, e a ferramenta não dá ao agente um jeito de responder a ela. Se o app não mostrar a pergunta ou recusá-la sem mostrar, nada é aprovado e o agente indica o painel.
+
+O serviço atende a ponte em `/mcp`, no endereço do painel, só com o token de `panel.json` e sem cabeçalho `Origin`. Nenhuma página do navegador chega lá, nem a do painel. A ponte lê a porta e o token a cada mensagem, e nada disso vai para a configuração do Claude Code. O token continua legível pelo seu usuário. Um programa seu consegue fazer o papel do app: chamar o serviço direto com o token, como já pode chamar o painel, ou iniciar `rodizio mcp` e responder à pergunta. Um hook de elicitação do Claude Code (eventos `Elicitation` e `ElicitationResult`) também pode responder no lugar da pessoa, então não configure hook que aceite essas perguntas. A pergunta impede que o agente aprove pela ferramenta. Por fora dela, vale a regra de que o agente nunca chama rotas internas, não inicia `rodizio mcp` e não cria nem altera hooks de elicitação.
+
+Para ligar, registre o servidor uma vez com o mesmo Node 22.13+ do serviço e abra uma sessão nova:
+
+```bash
+claude mcp add --scope user rodizio -- "$(command -v node)" ~/.rodizio-fila/app/bin/rodizio-fila mcp
+```
+
 ### Qualidade
 
 Em **Qualidade**, o volume estimado usa a mediana de pelo menos três execuções aprovadas com o mesmo modelo, esforço e categoria. Os tokens podem incluir cache e não equivalem a pontos da assinatura.

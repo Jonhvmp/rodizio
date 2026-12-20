@@ -14,6 +14,7 @@ import { telegramBridge, telegramConfig } from './telegram.mjs';
 import { serveHermes } from './hermes.mjs';
 import { GcpLedger } from './gcp-ledger.mjs';
 import { withGcp, GCP_MODELS } from './gcp.mjs';
+import { mcpHandler } from './mcp.mjs';
 
 function desktop(title, text) {
   spawn('/usr/bin/notify-send', ['--app-name=Rodízio', '--', title, text.replace(/[<>]/g, '')],
@@ -96,6 +97,7 @@ export async function start({ home, notify = desktop, meters = new Meters(home, 
     }, delay);
   }
 
+  const mcp = mcpHandler({ queue, kick: () => kick() });
   const server = http.createServer(async (req, res) => {
     const host = '127.0.0.1:' + server.address()?.port;
     if (req.headers.host !== host || (req.headers.origin && req.headers.origin !== 'http://' + host))
@@ -113,6 +115,8 @@ export async function start({ home, notify = desktop, meters = new Meters(home, 
         return send(res, 200, { text });
       } catch { return send(res, 400, { erro: 'Confira o lote no painel.' }); }
     }
+    // The chat reaches /mcp only through the local bridge: no page in a browser, not even the panel's own.
+    if (route === '/mcp' && req.headers.origin) return send(res, 403, { erro: 'Origem recusada.' });
     const given = Buffer.from(req.headers['x-rodizio-token'] || '');
     if (given.length !== token.length || !timingSafeEqual(given, Buffer.from(token)))
       return send(res, 401, { erro: 'Abra novamente com rodizio painel.' });
@@ -122,6 +126,11 @@ export async function start({ home, notify = desktop, meters = new Meters(home, 
         const spend = gcp.batchTotals();
         return send(res, 200, { ...view, batches: view.batches.map(b => spend[b.id] ? { ...b, gcp: spend[b.id] } : b),
           gcp: { ...gcp.summary(), models: GCP_MODELS }, hermes: Boolean(hermes), refreshing: Boolean(refreshJob) });
+      }
+      if (req.method === 'POST' && route === '/mcp') {
+        const answer = mcp(await body(req));
+        if (!answer) { res.writeHead(202, { 'Cache-Control': 'no-store' }); res.end(); return; }
+        return send(res, 200, answer);
       }
       if (req.method === 'POST' && route === '/api/action') {
         const data = await body(req);
