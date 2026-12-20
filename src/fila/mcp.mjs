@@ -1,16 +1,42 @@
 // Lotes que esperam a pessoa, lidos pelo chat do app do Claude (MCP).
 import readline from 'node:readline';
+import { OPUS, gcpSlot, allowsErgo } from './plan.mjs';
+import { isGcp } from './gcp-prices.mjs';
 
 const AGENTE = { claude: 'Claude', codex: 'Codex' };
 const ANDANDO = ['queued', 'waiting', 'review', 'running', 'validation'];
 const DIA = 24 * 3600e3;
-const agente = s => AGENTE[s.prefer] ?? s.prefer;
+// Text from a batch goes into the card on one line: a control or format character would add a line or hide text.
+const limpo = valor => String(valor).replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim();
+// A title goes between double quotes. Marks inside it that read as quotes (straight, typographic in Pi and Pf, the low
+// double and the fullwidth one) turn into single quotes, so the title cannot seem to close the card's quotes.
+const citado = valor => '"' + limpo(valor).replace(/["\p{Pi}\p{Pf}\u{201E}\u{FF02}]/gu, "'") + '"';
 
+// The account approved for a step, with the name the panel shows (accountName in web/fila.html). Opus steps use the
+// batch's Claude account and the others its GPT account (gcpSlot). A plan before version 3 can run a step on either
+// subscription (route in queue.mjs), so it shows the preferred one.
+function conta(b, s, contas) {
+  if (b.version !== 3) return 'preferência ' + (AGENTE[s.prefer] ?? s.prefer);
+  const id = gcpSlot({ ...b, codexProfile: b.codexProfile ?? 'codex' }, s);
+  const a = contas.find(c => c.id === id);
+  const nome = a?.name || id;
+  // An account the meters no longer list (a GPT login that stopped being valid) shows by its id, marked as absent.
+  return [isGcp(id) || s.model !== OPUS ? nome : 'Claude · ' + nome, !a && 'conta ausente', isGcp(id) && 'conta paga do Google Cloud']
+    .filter(Boolean).join(', ');
+}
+const etapa = (b, s, contas) => conta(b, s, contas) + ', ' + (s.mode === 'write' ? 'edita a cópia' : 'só leitura');
+// The steps given, numbered as in the batch, each with its title in quotes, its account and whether it edits the copy.
+const lista = (b, steps, view) => steps.map(s => `${b.steps.indexOf(s) + 1}. ${citado(s.title)} (${etapa(b, s, view.accounts)})`).join('; ');
+
+// The paid Ergo reserve runs only a step that allowsErgo, in a batch approved with it (dispatch in plan.mjs), so a card
+// says the ceiling when one of the steps it lists can use the reserve.
+const reserva = (b, steps, view) => b.ergo && steps.some(allowsErgo)
+  ? ` Pode usar a reserva paga do Ergo até US$ ${view.ergo?.batchLimit} neste lote.` : '';
+// The steps given, closed by a period, then the Ergo ceiling when one of them can use the paid reserve.
+const listaComReserva = (b, steps, view) => lista(b, steps, view) + '.' + reserva(b, steps, view);
 function etapas(b, view) {
   const n = b.steps.length;
-  const lista = b.steps.map((s, i) => `${i + 1}. ${s.title} (${agente(s)})`).join('; ');
-  const reserva = b.ergo ? ` Pode usar a reserva paga do Ergo até US$ ${view.ergo?.batchLimit} neste lote.` : '';
-  return `${n} ${n === 1 ? 'etapa' : 'etapas'}: ${lista}.${reserva}`;
+  return `${n} ${n === 1 ? 'etapa' : 'etapas'}: ${listaComReserva(b, b.steps, view)}`;
 }
 
 // The agent reruns the final read-only review by itself (rodizio revisar), so a correction aimed there needs no click.
@@ -23,24 +49,29 @@ export function pendencias(view, { log = [], now = Date.now() } = {}) {
   const paraVoce = [], comigo = [];
   let andando = 0;
   for (const b of view.batches) {
-    const base = { id: b.id, revisao: b.revision, titulo: b.title };
+    const base = { id: b.id, revisao: b.revision, titulo: limpo(b.title) };
     const n = b.steps.length;
+    // Every text the card shows goes through limpo, whichever piece of the batch it came from.
+    const frase = resto => limpo(`Projeto ${b.project}. ${resto}`);
     if (b.status === 'draft' && b.version === 3) {
-      paraVoce.push({ ...base, tipo: 'lote', frase: etapas(b, view) });
+      paraVoce.push({ ...base, tipo: 'lote', frase: frase(etapas(b, view)) });
     } else if (b.status === 'needs_changes') {
       const i = b.steps.findIndex(s => s.id === b.correction?.stepId);
       const alvo = b.steps[i];
       if (b.evidenceWait) comigo.push({ ...base, tarefa: 'testes', motivo: b.evidenceWait });
       else if (soRevisao(b, alvo)) comigo.push({ ...base, tarefa: 'revisar', ...(b.reason && { motivo: b.reason }) });
+      // #restart sends every step from the chosen one back to pending, so all of them run again.
       else if (alvo) paraVoce.push({ ...base, tipo: 'correcao',
-        frase: `Volta à etapa ${i + 1} de ${n}, "${alvo.title}" (${agente(alvo)}), e roda de novo dali até o fim.`,
-        instrucao: b.correction.feedback });
+        frase: frase(`Volta à etapa ${i + 1} de ${n} e roda de novo dali até o fim: ${listaComReserva(b, b.steps.slice(i), view)}`),
+        instrucao: b.correction.feedback && limpo(b.correction.feedback) });
     } else if (b.status === 'paused') {
       if (b.pausedBy === 'unit') comigo.push({ ...base, tarefa: 'retomar', ...(b.reason && { motivo: b.reason }) });
       else {
-        const i = Math.max(0, b.steps.findIndex(s => s.status !== 'done'));
-        paraVoce.push({ ...base, tipo: 'pausa',
-          frase: `Retoma na etapa ${i + 1} de ${n}, "${b.steps[i].title}", com a cópia como está agora.`, motivo: b.reason });
+        // #resume puts back the first step not done, and the batch runs its steps in order from there; with none left it refuses.
+        const i = b.steps.findIndex(s => s.status !== 'done');
+        const resto = i < 0 ? 'Todas as etapas terminaram; confira o lote no painel.'
+          : `Retoma na etapa ${i + 1} de ${n}, com a cópia como está agora: ${listaComReserva(b, b.steps.slice(i), view)}`;
+        paraVoce.push({ ...base, tipo: 'pausa', frase: frase(resto), motivo: b.reason && limpo(b.reason) });
       }
     } else if (ANDANDO.includes(b.status)) andando++;
   }
@@ -67,11 +98,12 @@ const FERRAMENTAS = [
 
 const iguais = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].every(k => a[k] === b[k]);
 
-function pedido(b, tipo) {
-  if (tipo === 'lote') return { action: 'approve', id: b.id, revision: b.revision, profile: b.profile,
+function pedido(b, item) {
+  if (item.tipo === 'lote') return { action: 'approve', id: b.id, revision: b.revision, profile: b.profile,
     codexProfile: b.codexProfile ?? 'codex', ergo: b.ergo, preferences: b.steps.map(s => s.prefer) };
-  if (tipo === 'correcao') return { action: 'correct', id: b.id, revision: b.revision,
-    correctionRevision: b.correction?.revision, stepId: b.correction.stepId, feedback: b.correction.feedback };
+  // The instruction that runs is the one the card showed, so a character no screen shows never reaches the executor.
+  if (item.tipo === 'correcao') return { action: 'correct', id: b.id, revision: b.revision,
+    correctionRevision: b.correction?.revision, stepId: b.correction.stepId, feedback: item.instrucao };
   return { action: 'retry', id: b.id };
 }
 
@@ -94,7 +126,7 @@ export function aprovar(queue, mostrado) {
     throw new Error('Este lote mudou depois de mostrado. Nada foi aprovado; consulte a lista de novo.');
   if (!iguais(atual, mostrado))
     throw new Error('O que foi mostrado não é o que o lote diz agora. Nada foi aprovado; consulte a lista de novo.');
-  queue.action(pedido(view.batches.find(b => b.id === atual.id), atual.tipo), false);
+  queue.action(pedido(view.batches.find(b => b.id === atual.id), atual), false);
   queue.event(atual.titulo + ' · Aprovado por você no chat.');
   return { id: atual.id, status: queue.data.batches.find(b => b.id === atual.id).status };
 }
@@ -137,9 +169,10 @@ const NADA = 'Nada foi aprovado.';
 // The app shows this question on its own card. The box starts unticked, so only the person's tick approves.
 export function pergunta(item) {
   const [acao, caixa] = PERGUNTA[item.tipo];
-  const linhas = [`Rodízio · ${acao} "${item.titulo}"?`, item.frase];
-  if (item.instrucao) linhas.push('Instrução: ' + item.instrucao);
-  if (item.motivo) linhas.push('Motivo da pausa: ' + item.motivo);
+  // The service already cleans the item; the bridge cleans what it shows too, in case it talks to an older service.
+  const linhas = [`Rodízio · ${acao} ${citado(item.titulo)}?`, limpo(item.frase)];
+  if (item.instrucao) linhas.push('Instrução: ' + limpo(item.instrucao));
+  if (item.motivo) linhas.push('Motivo da pausa: ' + limpo(item.motivo));
   return { message: linhas.join('\n'), requestedSchema: { type: 'object', required: ['aprovar'],
     properties: { aprovar: { type: 'boolean', title: caixa, default: false } } } };
 }
